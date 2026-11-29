@@ -44,6 +44,7 @@ Current app version: `0.6.3`.
 - Tauri platform prerequisites
   - Windows: Visual Studio C++ Build Tools
   - macOS: Xcode Command Line Tools
+  - Linux: `libwebkit2gtk-4.1-dev build-essential libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev` (Debian/Ubuntu names)
 
 ## Local Development
 
@@ -111,9 +112,19 @@ Tagged releases (`v*`) are built by `.github/workflows/release.yml`.
 
 Current release pipeline status:
 
-- Windows release only (`windows-latest`)
-- Azure Trusted Signing enabled for Windows artifacts
-- Signed assets and updated `latest.json` signatures are uploaded back to the GitHub release
+- Windows (`.exe` installer), signed with Azure Trusted Signing; signed assets and updated `latest.json` signatures are uploaded back to the GitHub release
+- macOS Apple Silicon and Intel (`.dmg`, plus `.app.tar.gz` for the updater), built after Windows; signed and notarized only when the optional Apple secrets are set
+- Linux x64 (`.AppImage`, which auto-updates, and `.deb`)
+- Every platform is merged into the release's `latest.json`; the beta feed is updated last
+
+On Apple Silicon Macs, Minecraft versions before 1.19 have no native (arm64) libraries, so the
+launcher runs them with an Intel Java through Rosetta 2 (downloaded on first use) and explains
+how to install Rosetta if it is missing.
+
+`.github/workflows/ci.yml` builds and tests the launcher on Windows, macOS and Linux for every
+pull request. `.github/workflows/installers.yml` builds unsigned macOS and Linux installers
+(attached to the workflow run, nothing is published) when packaging files change, or by hand
+from the Actions tab.
 
 Follow `RELEASE_STEPS.md` for the full process, required secrets, and rebuild instructions.
 

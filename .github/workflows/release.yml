@@ -283,54 +283,6 @@ jobs:
             gh release upload $tag "$($file.FullName)" --clobber
           }
 
-      # Beta channel feed. "releases/latest" (the stable feed) skips pre-releases, so beta
-      # launchers read latest.json from a fixed `updater-beta` release instead. Every release,
-      # beta or stable, is published there if it is newer than what the feed already points at,
-      # so beta users get both betas and stable releases and never a downgrade.
-      - name: Publish to beta update channel
-        if: matrix.windows_sign
-        # The release itself is already published; a beta-feed problem must not fail it
-        # or skip the Discord announcement.
-        continue-on-error: true
-        shell: pwsh
-        run: |
-          $feedTag = "updater-beta"
-          $latest = Get-ChildItem $env:GITHUB_WORKSPACE -Recurse -Filter "latest.json" -ErrorAction SilentlyContinue | Select-Object -First 1
-          if (-not $latest) {
-            throw "latest.json not found; cannot update the beta channel."
-          }
-          $newVersion = [string](Get-Content $latest.FullName -Raw | ConvertFrom-Json).version
-          if ([string]::IsNullOrWhiteSpace($newVersion)) {
-            throw "latest.json has no version."
-          }
-
-          gh release view $feedTag *> $null
-          if ($LASTEXITCODE -ne 0) {
-            Write-Host "Creating the $feedTag release (pre-release, so it never becomes 'latest')."
-            gh release create $feedTag --prerelease --target $env:GITHUB_SHA `
-              --title "Beta update channel (do not delete)" `
-              --notes "Holds latest.json for launchers on the Beta update channel. Updated automatically by the release workflow."
-            if ($LASTEXITCODE -ne 0) { throw "Could not create the $feedTag release." }
-          }
-
-          $feedDir = Join-Path $env:RUNNER_TEMP "beta-feed"
-          New-Item -ItemType Directory -Force -Path $feedDir | Out-Null
-          gh release download $feedTag --pattern "latest.json" --dir $feedDir --clobber *> $null
-          $currentPath = Join-Path $feedDir "latest.json"
-          if (Test-Path $currentPath) {
-            $currentVersion = [string](Get-Content $currentPath -Raw | ConvertFrom-Json).version
-            $current = [System.Management.Automation.SemanticVersion]::new(($currentVersion -replace '^v', ''))
-            $incoming = [System.Management.Automation.SemanticVersion]::new(($newVersion -replace '^v', ''))
-            if ($current -ge $incoming) {
-              Write-Host "Beta feed already points at $currentVersion (>= $newVersion); leaving it unchanged."
-              exit 0
-            }
-          }
-
-          gh release upload $feedTag $latest.FullName --clobber
-          if ($LASTEXITCODE -ne 0) { throw "Could not upload latest.json to $feedTag." }
-          Write-Host "Beta feed now points at $newVersion."
-
       - name: Send release notes to Discord webhook
         if: matrix.windows_sign && env.DISCORD_WEBHOOK_URL != ''
         shell: pwsh
@@ -415,3 +367,194 @@ jobs:
               -ContentType "application/json" `
               -Body $payload | Out-Null
           }
+
+  # macOS and Linux run after Windows: tauri-action merges each platform into the release's
+  # latest.json, and Windows replaces that file once its installers are signed. One at a time
+  # (max-parallel: 1) so two jobs never overwrite each other's latest.json entry.
+  release-macos-linux:
+    name: Release (${{ matrix.name }})
+    needs: release
+    runs-on: ${{ matrix.os }}
+    environment: release
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          - { name: macOS Apple Silicon, os: macos-latest, bundles: "app,dmg" }
+          - { name: macOS Intel, os: macos-15-intel, bundles: "app,dmg" }
+          - { name: Linux, os: ubuntu-22.04, bundles: "appimage,deb" }
+
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      FISHBATTERY_CURSEFORGE_API_KEY: ${{ secrets.FISHBATTERY_CURSEFORGE_API_KEY }}
+      FISHBATTERY_UPDATER_PUBKEY: ${{ vars.FISHBATTERY_UPDATER_PUBKEY }}
+      FISHBATTERY_UPDATER_ENDPOINT_STABLE: ${{ vars.FISHBATTERY_UPDATER_ENDPOINT_STABLE }}
+      FISHBATTERY_UPDATER_ENDPOINT_BETA: ${{ vars.FISHBATTERY_UPDATER_ENDPOINT_BETA }}
+      TAURI_UPDATER_PUBKEY: ${{ vars.FISHBATTERY_UPDATER_PUBKEY }}
+      TAURI_UPDATER_ENDPOINT_STABLE: ${{ vars.FISHBATTERY_UPDATER_ENDPOINT_STABLE }}
+      TAURI_UPDATER_ENDPOINT_BETA: ${{ vars.FISHBATTERY_UPDATER_ENDPOINT_BETA }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+
+      - name: Install frontend dependencies (Tauri)
+        run: npm ci
+
+      - name: Materialize CurseForge API key resource
+        shell: bash
+        run: |
+          if [ -z "${FISHBATTERY_CURSEFORGE_API_KEY}" ]; then
+            echo "Missing required secret: FISHBATTERY_CURSEFORGE_API_KEY"
+            exit 1
+          fi
+          mkdir -p src-tauri/resources/secrets
+          printf '%s' "${FISHBATTERY_CURSEFORGE_API_KEY}" > src-tauri/resources/secrets/curseforge-api-key.txt
+
+      - name: Stage bundled launcher runtimes
+        run: npm run prepare:tauri-resources
+
+      - name: Verify bundled launcher runtimes
+        shell: bash
+        run: |
+          for major in 8 17 21 25; do
+            test -x "src-tauri/resources/runtime/java${major}/bin/java"
+            "src-tauri/resources/runtime/java${major}/bin/java" -version 2>&1 | head -1
+          done
+          test -x src-tauri/resources/msmc-runtime/bin/node
+
+      # Apple code signing + notarization is optional: without these secrets the macOS app is
+      # unsigned and users have to allow it in System Settings > Privacy & Security on first
+      # launch. Only export them when they are set, since an empty APPLE_CERTIFICATE makes the
+      # Tauri bundler fail.
+      - name: Configure Apple signing (when secrets are set)
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+        run: |
+          if [ -z "$APPLE_CERTIFICATE" ]; then
+            echo "::warning::Apple signing secrets are not set; the macOS build will be unsigned."
+            exit 0
+          fi
+          export_var() {
+            local name="$1" value="$2"
+            [ -n "$value" ] || return 0
+            echo "::add-mask::$value"
+            { echo "$name<<__FB_EOF__"; echo "$value"; echo "__FB_EOF__"; } >> "$GITHUB_ENV"
+          }
+          for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID APPLE_API_KEY APPLE_API_ISSUER; do
+            export_var "$name" "${!name}"
+          done
+          # Notarization with an App Store Connect API key: Tauri wants a path to the .p8 file.
+          if [ -n "$APPLE_API_KEY_P8" ]; then
+            key_path="$RUNNER_TEMP/AuthKey_${APPLE_API_KEY:-fishbattery}.p8"
+            printf '%s' "$APPLE_API_KEY_P8" > "$key_path"
+            echo "APPLE_API_KEY_PATH=$key_path" >> "$GITHUB_ENV"
+          fi
+          echo "Apple signing is configured."
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - name: Build and publish Tauri release
+        uses: tauri-apps/tauri-action@v0
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          tauriScript: npx tauri
+          tagName: ${{ github.ref_name }}
+          releaseName: Fishbattery Launcher ${{ github.ref_name }}
+          releaseDraft: false
+          prerelease: ${{ contains(github.ref_name, '-beta') || contains(github.ref_name, '-rc') }}
+          includeUpdaterJson: true
+          args: --bundles ${{ matrix.bundles }}
+
+  # Beta channel feed. "releases/latest" (the stable feed) skips pre-releases, so beta
+  # launchers read latest.json from a fixed `updater-beta` release instead. Every release,
+  # beta or stable, is published there if it is newer than what the feed already points at,
+  # so beta users get both betas and stable releases and never a downgrade. Runs after every
+  # platform has been added to the release's latest.json (a failed macOS/Linux build only
+  # leaves that platform out).
+  beta-feed:
+    name: Beta update channel
+    needs: [release, release-macos-linux]
+    if: ${{ always() && needs.release.result == 'success' }}
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Publish to beta update channel
+        shell: pwsh
+        run: |
+          $feedTag = "updater-beta"
+          # latest.json as published on this release, with every platform that was built.
+          $releaseDir = Join-Path $env:RUNNER_TEMP "release-feed"
+          New-Item -ItemType Directory -Force -Path $releaseDir | Out-Null
+          gh release download "${{ github.ref_name }}" --pattern "latest.json" --dir $releaseDir --clobber
+          $latest = Get-Item (Join-Path $releaseDir "latest.json") -ErrorAction SilentlyContinue
+          if (-not $latest) {
+            throw "latest.json not found on the release; cannot update the beta channel."
+          }
+          $newVersion = [string](Get-Content $latest.FullName -Raw | ConvertFrom-Json).version
+          if ([string]::IsNullOrWhiteSpace($newVersion)) {
+            throw "latest.json has no version."
+          }
+
+          gh release view $feedTag *> $null
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host "Creating the $feedTag release (pre-release, so it never becomes 'latest')."
+            gh release create $feedTag --prerelease --target $env:GITHUB_SHA `
+              --title "Beta update channel (do not delete)" `
+              --notes "Holds latest.json for launchers on the Beta update channel. Updated automatically by the release workflow."
+            if ($LASTEXITCODE -ne 0) { throw "Could not create the $feedTag release." }
+          }
+
+          $feedDir = Join-Path $env:RUNNER_TEMP "beta-feed"
+          New-Item -ItemType Directory -Force -Path $feedDir | Out-Null
+          gh release download $feedTag --pattern "latest.json" --dir $feedDir --clobber *> $null
+          $currentPath = Join-Path $feedDir "latest.json"
+          if (Test-Path $currentPath) {
+            $currentVersion = [string](Get-Content $currentPath -Raw | ConvertFrom-Json).version
+            $current = [System.Management.Automation.SemanticVersion]::new(($currentVersion -replace '^v', ''))
+            $incoming = [System.Management.Automation.SemanticVersion]::new(($newVersion -replace '^v', ''))
+            if ($current -ge $incoming) {
+              Write-Host "Beta feed already points at $currentVersion (>= $newVersion); leaving it unchanged."
+              exit 0
+            }
+          }
+
+          gh release upload $feedTag $latest.FullName --clobber
+          if ($LASTEXITCODE -ne 0) { throw "Could not upload latest.json to $feedTag." }
+          Write-Host "Beta feed now points at $newVersion."
+
