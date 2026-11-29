@@ -8,7 +8,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde_json::{json, Value};
 use tar::Archive as TarArchive;
-use tauri::{command, Manager, Window};
+use futures_util::StreamExt;
+use tauri::{command, Emitter, Manager, Window};
 use zip::ZipArchive;
 
 use crate::commands::{accounts_capes, runtime_ops};
@@ -1338,6 +1339,98 @@ mod tests {
     use super::{download_candidates, ensure_library_download_fields, extract_native_jar, rewrite_legacy_library_url};
     use serde_json::json;
 
+    use super::{run_jobs_concurrently, DownloadJob, ProgressThrottle};
+    use crate::download::Expected;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+
+    fn jobs(n: usize) -> Vec<DownloadJob> {
+        (0..n)
+            .map(|i| DownloadJob {
+                url: format!("https://example.test/{i}"),
+                target: std::path::PathBuf::from(format!("/tmp/x{i}")),
+                exp: Expected::none(),
+                quick: true,
+                label: format!("file {i}"),
+            })
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn runs_jobs_in_parallel_up_to_the_limit_and_reports_progress() {
+        let active = Arc::new(AtomicUsize::new(0));
+        let peak = Arc::new(AtomicUsize::new(0));
+        let mut progress = Vec::new();
+        let result = run_jobs_concurrently(
+            jobs(40),
+            6,
+            |_job| {
+                let active = active.clone();
+                let peak = peak.clone();
+                async move {
+                    let now = active.fetch_add(1, Ordering::SeqCst) + 1;
+                    peak.fetch_max(now, Ordering::SeqCst);
+                    tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+                    active.fetch_sub(1, Ordering::SeqCst);
+                    Ok(())
+                }
+            },
+            |done, total| progress.push((done, total)),
+        )
+        .await;
+        assert!(result.is_ok());
+        let peak = peak.load(Ordering::SeqCst);
+        assert!(peak > 1, "jobs should overlap (peak {peak})");
+        assert!(peak <= 6, "never more than 6 in flight (peak {peak})");
+        assert_eq!(progress.first(), Some(&(0, 40)));
+        assert_eq!(progress.last(), Some(&(40, 40)));
+        assert_eq!(progress.len(), 41);
+    }
+
+    #[tokio::test]
+    async fn stops_at_the_first_error_and_names_the_file() {
+        let started = Arc::new(AtomicUsize::new(0));
+        let result = run_jobs_concurrently(
+            jobs(100),
+            4,
+            |job| {
+                let started = started.clone();
+                async move {
+                    started.fetch_add(1, Ordering::SeqCst);
+                    if job.label == "file 3" {
+                        Err("SHA-1 mismatch".to_string())
+                    } else {
+                        tokio::time::sleep(std::time::Duration::from_millis(2)).await;
+                        Ok(())
+                    }
+                }
+            },
+            |_, _| {},
+        )
+        .await;
+        let err = result.unwrap_err();
+        assert_eq!(err, "file 3: SHA-1 mismatch");
+        assert!(started.load(Ordering::SeqCst) < 100, "remaining jobs are not started after a failure");
+    }
+
+    #[tokio::test]
+    async fn no_jobs_means_no_progress_events() {
+        let mut calls = 0;
+        let result = run_jobs_concurrently(jobs(0), 4, |_job| async { Ok(()) }, |_, _| calls += 1).await;
+        assert!(result.is_ok());
+        assert_eq!(calls, 0);
+    }
+
+    #[test]
+    fn progress_throttle_limits_events_but_always_sends_start_and_end() {
+        let mut t = ProgressThrottle::new();
+        assert!(t.should_emit(1_000, 0, 100));
+        assert!(!t.should_emit(1_050, 1, 100));
+        assert!(!t.should_emit(1_100, 2, 100));
+        assert!(t.should_emit(1_200, 3, 100));
+        assert!(t.should_emit(1_201, 100, 100));
+    }
+
     #[test]
     fn rewritten_library_url_drops_the_original_checksum() {
         let mut lib = json!({
@@ -1982,6 +2075,117 @@ fn display_name(path: &Path) -> String {
     path.file_name()
         .map(|n| n.to_string_lossy().to_string())
         .unwrap_or_else(|| path.to_string_lossy().to_string())
+}
+
+// ---------------- Parallel downloads with progress ----------------
+
+const LIBRARY_DOWNLOAD_CONCURRENCY: usize = 8;
+const ASSET_DOWNLOAD_CONCURRENCY: usize = 24;
+const PROGRESS_EMIT_INTERVAL_MS: u64 = 150;
+
+struct DownloadJob {
+    url: String,
+    target: PathBuf,
+    exp: Expected,
+    quick: bool,
+    // Used in error messages, e.g. "library org.lwjgl:lwjgl:3.3.3 from https://...".
+    label: String,
+}
+
+fn job_is_satisfied(job: &DownloadJob) -> bool {
+    if job.quick {
+        download::file_matches_size(&job.target, &job.exp)
+    } else {
+        download::file_matches(&job.target, &job.exp)
+    }
+}
+
+// Runs `run` for every job with at most `concurrency` in flight. Reports (done, total) after
+// each finished job (and (0, total) at the start). Stops at the first error; jobs still in
+// flight are cancelled when the stream is dropped.
+async fn run_jobs_concurrently<F, Fut>(
+    jobs: Vec<DownloadJob>,
+    concurrency: usize,
+    run: F,
+    mut on_progress: impl FnMut(usize, usize),
+) -> Result<(), String>
+where
+    F: Fn(DownloadJob) -> Fut,
+    Fut: std::future::Future<Output = Result<(), String>>,
+{
+    let total = jobs.len();
+    if total == 0 {
+        return Ok(());
+    }
+    on_progress(0, total);
+    let mut stream = futures_util::stream::iter(jobs.into_iter().map(|job| {
+        let label = job.label.clone();
+        let fut = run(job);
+        async move { fut.await.map_err(|err| format!("{label}: {err}")) }
+    }))
+    .buffer_unordered(concurrency.max(1));
+    let mut done = 0usize;
+    while let Some(result) = stream.next().await {
+        result?;
+        done += 1;
+        on_progress(done, total);
+    }
+    Ok(())
+}
+
+// Rate-limits progress events so a few thousand small files don't flood the UI.
+struct ProgressThrottle {
+    last_emit_ms: u64,
+}
+
+impl ProgressThrottle {
+    fn new() -> Self {
+        Self { last_emit_ms: 0 }
+    }
+    fn should_emit(&mut self, now: u64, done: usize, total: usize) -> bool {
+        if done == 0 || done >= total || now.saturating_sub(self.last_emit_ms) >= PROGRESS_EMIT_INTERVAL_MS {
+            self.last_emit_ms = now;
+            return true;
+        }
+        false
+    }
+}
+
+// Downloads the jobs that are missing or don't match, in parallel, sending
+// `launch:progress` events ({ instanceId, stage, done, total }) and log lines.
+async fn download_jobs_with_progress(
+    client: &reqwest::Client,
+    window: &Window,
+    instance_id: &str,
+    stage: &str,
+    jobs: Vec<DownloadJob>,
+    concurrency: usize,
+) -> Result<(), String> {
+    let missing: Vec<DownloadJob> = jobs.into_iter().filter(|job| !job_is_satisfied(job)).collect();
+    if missing.is_empty() {
+        return Ok(());
+    }
+    let total = missing.len();
+    let _ = emit_launch_log(window, format!("[launcher] Downloading {total} {stage} file(s)"));
+    let mut throttle = ProgressThrottle::new();
+    let result = run_jobs_concurrently(
+        missing,
+        concurrency,
+        |job| async move { ensure_download(client, window, &job.url, &job.target, &job.exp, job.quick).await },
+        |done, total| {
+            if throttle.should_emit(now_ms(), done, total) {
+                let _ = window.emit(
+                    "launch:progress",
+                    json!({ "instanceId": instance_id, "stage": stage, "done": done, "total": total }),
+                );
+            }
+        },
+    )
+    .await;
+    if result.is_ok() {
+        let _ = emit_launch_log(window, format!("[launcher] Downloaded {total} {stage} file(s)"));
+    }
+    result
 }
 
 // Makes sure `target` exists and matches `exp`, downloading (and verifying) it if needed.
@@ -2886,8 +3090,11 @@ pub async fn launch(
             return Ok(json!({ "ok": false, "error": err }));
         }
     };
+    // Per-request limits: fail fast on unreachable hosts, but give large files (client jar,
+    // big libraries) enough time on slow connections.
     let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(30))
+        .connect_timeout(std::time::Duration::from_secs(15))
+        .timeout(std::time::Duration::from_secs(300))
         .build()
         .map_err(into_error)?;
     let mut classpath_entries: Vec<String> = Vec::new();
@@ -2905,12 +3112,20 @@ pub async fn launch(
     fs::create_dir_all(&natives_dir).map_err(into_error)?;
 
     let _ = emit_launch_log(&window, "[launcher] Preparing libraries".to_string());
+    // Collect everything first (keeping classpath order), download in parallel, then unpack natives.
+    let mut library_jobs: Vec<DownloadJob> = Vec::new();
+    let mut native_jars: Vec<PathBuf> = Vec::new();
     if let Some(libs) = profile.get_mut("libraries").and_then(|v| v.as_array_mut()) {
         for lib in libs.iter_mut() {
             if !rules_allow(lib, &launch_features) {
                 continue;
             }
             ensure_library_download_fields(lib);
+            let name = lib
+                .get("name")
+                .and_then(|v| v.as_str())
+                .unwrap_or("unknown-library")
+                .to_string();
             if let (Some(path), Some(url)) = (
                 lib.get("downloads")
                     .and_then(|v| v.get("artifact"))
@@ -2922,55 +3137,60 @@ pub async fn launch(
                     .and_then(|v| v.as_str()),
             ) {
                 let target = libraries_dir.join(path);
-                let exp = Expected::from_mojang(lib.get("downloads").and_then(|v| v.get("artifact")));
-                if let Err(err) = ensure_download(&client, &window, url, &target, &exp, false).await {
-                    let name = lib
-                        .get("name")
-                        .and_then(|v| v.as_str())
-                        .unwrap_or("unknown-library");
-                    let msg =
-                        format!("launch: failed downloading library {name} from {url}: {err}");
-                    let _ = emit_launch_log(&window, format!("[launcher] {msg}"));
-                    return Ok(json!({ "ok": false, "error": msg }));
-                }
                 classpath_entries.push(target.to_string_lossy().to_string());
+                library_jobs.push(DownloadJob {
+                    url: url.to_string(),
+                    target,
+                    exp: Expected::from_mojang(lib.get("downloads").and_then(|v| v.get("artifact"))),
+                    quick: false,
+                    label: format!("library {name} from {url}"),
+                });
             }
             if let Some(classifier_key) = classifier_key_for_os(lib) {
+                let classifier = lib
+                    .get("downloads")
+                    .and_then(|v| v.get("classifiers"))
+                    .and_then(|v| v.get(&classifier_key));
                 if let (Some(path), Some(url)) = (
-                    lib.get("downloads")
-                        .and_then(|v| v.get("classifiers"))
-                        .and_then(|v| v.get(&classifier_key))
-                        .and_then(|v| v.get("path"))
-                        .and_then(|v| v.as_str()),
-                    lib.get("downloads")
-                        .and_then(|v| v.get("classifiers"))
-                        .and_then(|v| v.get(&classifier_key))
-                        .and_then(|v| v.get("url"))
-                        .and_then(|v| v.as_str()),
+                    classifier.and_then(|v| v.get("path")).and_then(|v| v.as_str()),
+                    classifier.and_then(|v| v.get("url")).and_then(|v| v.as_str()),
                 ) {
                     let native_jar = libraries_dir.join(path);
-                    let exp = Expected::from_mojang(
-                        lib.get("downloads")
-                            .and_then(|v| v.get("classifiers"))
-                            .and_then(|v| v.get(&classifier_key)),
-                    );
-                    if let Err(err) = ensure_download(&client, &window, url, &native_jar, &exp, false).await {
-                        let msg =
-                            format!("launch: failed downloading native library from {url}: {err}");
-                        let _ = emit_launch_log(&window, format!("[launcher] {msg}"));
-                        return Ok(json!({ "ok": false, "error": msg }));
-                    }
-                    if let Err(err) = extract_native_jar(&native_jar, &natives_dir) {
-                        let msg = format!(
-                            "launch: failed extracting native jar {}: {}",
-                            native_jar.to_string_lossy(),
-                            err
-                        );
-                        let _ = emit_launch_log(&window, format!("[launcher] {msg}"));
-                        return Ok(json!({ "ok": false, "error": msg }));
-                    }
+                    native_jars.push(native_jar.clone());
+                    library_jobs.push(DownloadJob {
+                        url: url.to_string(),
+                        target: native_jar,
+                        exp: Expected::from_mojang(classifier),
+                        quick: false,
+                        label: format!("native library {name} from {url}"),
+                    });
                 }
             }
+        }
+    }
+    if let Err(err) = download_jobs_with_progress(
+        &client,
+        &window,
+        &safe_instance_id,
+        "library",
+        library_jobs,
+        LIBRARY_DOWNLOAD_CONCURRENCY,
+    )
+    .await
+    {
+        let msg = format!("launch: failed downloading {err}");
+        let _ = emit_launch_log(&window, format!("[launcher] {msg}"));
+        return Ok(json!({ "ok": false, "error": msg }));
+    }
+    for native_jar in &native_jars {
+        if let Err(err) = extract_native_jar(native_jar, &natives_dir) {
+            let msg = format!(
+                "launch: failed extracting native jar {}: {}",
+                native_jar.to_string_lossy(),
+                err
+            );
+            let _ = emit_launch_log(&window, format!("[launcher] {msg}"));
+            return Ok(json!({ "ok": false, "error": msg }));
         }
     }
     let _ = emit_launch_log(&window, "[launcher] Libraries ready".to_string());
@@ -3037,6 +3257,7 @@ pub async fn launch(
         let raw = fs::read_to_string(&asset_index_path).map_err(into_error)?;
         if let Ok(idx_json) = serde_json::from_str::<Value>(&raw) {
             if let Some(objects) = idx_json.get("objects").and_then(|v| v.as_object()) {
+                let mut asset_jobs: Vec<DownloadJob> = Vec::new();
                 for (_, obj) in objects {
                     let hash = obj
                         .get("hash")
@@ -3053,13 +3274,27 @@ pub async fn launch(
                         continue;
                     }
                     let sub = &hash[..2];
-                    let target = assets_dir.join("objects").join(sub).join(hash);
-                    let url = format!("https://resources.download.minecraft.net/{sub}/{hash}");
-                    if let Err(err) = ensure_download(&client, &window, &url, &target, &exp, true).await {
-                        let msg = format!("launch: failed downloading asset object {hash}: {err}");
-                        let _ = emit_launch_log(&window, format!("[launcher] {msg}"));
-                        return Ok(json!({ "ok": false, "error": msg }));
-                    }
+                    asset_jobs.push(DownloadJob {
+                        url: format!("https://resources.download.minecraft.net/{sub}/{hash}"),
+                        target: assets_dir.join("objects").join(sub).join(hash),
+                        exp,
+                        quick: true,
+                        label: format!("asset object {hash}"),
+                    });
+                }
+                if let Err(err) = download_jobs_with_progress(
+                    &client,
+                    &window,
+                    &safe_instance_id,
+                    "asset",
+                    asset_jobs,
+                    ASSET_DOWNLOAD_CONCURRENCY,
+                )
+                .await
+                {
+                    let msg = format!("launch: failed downloading {err}");
+                    let _ = emit_launch_log(&window, format!("[launcher] {msg}"));
+                    return Ok(json!({ "ok": false, "error": msg }));
                 }
             }
         }
