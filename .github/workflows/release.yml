@@ -283,6 +283,54 @@ jobs:
             gh release upload $tag "$($file.FullName)" --clobber
           }
 
+      # Beta channel feed. "releases/latest" (the stable feed) skips pre-releases, so beta
+      # launchers read latest.json from a fixed `updater-beta` release instead. Every release,
+      # beta or stable, is published there if it is newer than what the feed already points at,
+      # so beta users get both betas and stable releases and never a downgrade.
+      - name: Publish to beta update channel
+        if: matrix.windows_sign
+        # The release itself is already published; a beta-feed problem must not fail it
+        # or skip the Discord announcement.
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $feedTag = "updater-beta"
+          $latest = Get-ChildItem $env:GITHUB_WORKSPACE -Recurse -Filter "latest.json" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $latest) {
+            throw "latest.json not found; cannot update the beta channel."
+          }
+          $newVersion = [string](Get-Content $latest.FullName -Raw | ConvertFrom-Json).version
+          if ([string]::IsNullOrWhiteSpace($newVersion)) {
+            throw "latest.json has no version."
+          }
+
+          gh release view $feedTag *> $null
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host "Creating the $feedTag release (pre-release, so it never becomes 'latest')."
+            gh release create $feedTag --prerelease --target $env:GITHUB_SHA `
+              --title "Beta update channel (do not delete)" `
+              --notes "Holds latest.json for launchers on the Beta update channel. Updated automatically by the release workflow."
+            if ($LASTEXITCODE -ne 0) { throw "Could not create the $feedTag release." }
+          }
+
+          $feedDir = Join-Path $env:RUNNER_TEMP "beta-feed"
+          New-Item -ItemType Directory -Force -Path $feedDir | Out-Null
+          gh release download $feedTag --pattern "latest.json" --dir $feedDir --clobber *> $null
+          $currentPath = Join-Path $feedDir "latest.json"
+          if (Test-Path $currentPath) {
+            $currentVersion = [string](Get-Content $currentPath -Raw | ConvertFrom-Json).version
+            $current = [System.Management.Automation.SemanticVersion]::new(($currentVersion -replace '^v', ''))
+            $incoming = [System.Management.Automation.SemanticVersion]::new(($newVersion -replace '^v', ''))
+            if ($current -ge $incoming) {
+              Write-Host "Beta feed already points at $currentVersion (>= $newVersion); leaving it unchanged."
+              exit 0
+            }
+          }
+
+          gh release upload $feedTag $latest.FullName --clobber
+          if ($LASTEXITCODE -ne 0) { throw "Could not upload latest.json to $feedTag." }
+          Write-Host "Beta feed now points at $newVersion."
+
       - name: Send release notes to Discord webhook
         if: matrix.windows_sign && env.DISCORD_WEBHOOK_URL != ''
         shell: pwsh
