@@ -17,6 +17,8 @@ type LauncherAccountDb = {
 type LauncherSession = {
   accessToken: string;
   refreshToken?: string;
+  // ms epoch; null/undefined for older stored sessions whose expiry is unknown.
+  accessTokenExpiresAt?: number | null;
   accountId?: string | null;
   updatedAt: number;
 };
@@ -37,6 +39,7 @@ export type LauncherLoginResult =
 
 type AuthResponse = {
   accessToken?: string;
+  accessTokenExpiresAt?: number | null;
   token?: string;
   refreshToken?: string;
   requiresTwoFactor?: boolean;
@@ -173,10 +176,17 @@ function saveSession(session: LauncherSession | null): void {
   if (!session) {
     localStorage.removeItem(SESSION_KEY);
     mirrorLauncherSession(null);
+    scheduleProactiveRefresh(null);
     return;
   }
   localStorage.setItem(SESSION_KEY, JSON.stringify(session));
   mirrorLauncherSession(session);
+  scheduleProactiveRefresh(session);
+}
+
+function clearLocalSignIn(): void {
+  saveSession(null);
+  writeDb({ activeAccountId: null, accounts: [], updatedAt: Date.now() });
 }
 
 function normalizeAccount(raw: unknown): LauncherAccount | null {
@@ -233,7 +243,10 @@ async function requestAuth(
   const base = getApiBase();
   if (!base) throw new Error("Launcher account API is not configured.");
   const headers: Record<string, string> = {
-    Accept: "application/json"
+    Accept: "application/json",
+    // Opt in to short-lived access tokens + rotating refresh tokens.
+    "X-Fishbattery-Auth-Version": "2",
+    "X-Fishbattery-Client": "launcher"
   };
   if (init.body) headers["Content-Type"] = "application/json";
   if (init.accessToken) headers.Authorization = `Bearer ${init.accessToken}`;
@@ -274,29 +287,132 @@ async function requestAuth(
   return payload as AuthResponse;
 }
 
+// ---------------- Session refresh ----------------
+// Access tokens are short-lived (about 15 minutes). They are renewed with the refresh token:
+// - shortly before they expire (proactive timer, so the copy mirrored to Rust stays valid),
+// - before any authed request if they are about to expire,
+// - once after a 401, then the request is retried.
+// Only one refresh runs at a time: refresh tokens rotate, so parallel refreshes would race.
+
+const REFRESH_SKEW_MS = 60_000;
+const PATH_REFRESH = getPath("FISHBATTERY_ACCOUNT_REFRESH_PATH", "/v1/auth/refresh");
+let refreshInFlight: Promise<LauncherSession | null> | null = null;
+let proactiveRefreshTimer: ReturnType<typeof setTimeout> | null = null;
+
+class SessionExpiredError extends Error {
+  constructor() {
+    super("Session expired. Please sign in again.");
+  }
+}
+
+function accessTokenNeedsRefresh(session: LauncherSession): boolean {
+  const exp = Number(session.accessTokenExpiresAt || 0);
+  if (!exp) return false; // unknown expiry (older stored session): rely on 401 handling
+  return Date.now() >= exp - REFRESH_SKEW_MS;
+}
+
+function scheduleProactiveRefresh(session: LauncherSession | null): void {
+  if (proactiveRefreshTimer) {
+    clearTimeout(proactiveRefreshTimer);
+    proactiveRefreshTimer = null;
+  }
+  if (!session?.refreshToken || !session.accessTokenExpiresAt) return;
+  const delay = Math.max(5_000, Number(session.accessTokenExpiresAt) - REFRESH_SKEW_MS - Date.now());
+  proactiveRefreshTimer = setTimeout(() => {
+    proactiveRefreshTimer = null;
+    void refreshLauncherSession().catch(() => {});
+  }, delay);
+}
+
+// Returns the refreshed session, or null if the user is no longer signed in.
+// Throws on network errors (the stored session is kept so a later attempt can succeed).
+async function refreshLauncherSession(): Promise<LauncherSession | null> {
+  if (refreshInFlight) return refreshInFlight;
+  refreshInFlight = (async () => {
+    const current = loadSession();
+    if (!current?.refreshToken) return current;
+    try {
+      const response = await requestAuth(PATH_REFRESH, {
+        method: "POST",
+        body: { refreshToken: current.refreshToken }
+      });
+      applyAuthResponse(response, current.accountId ?? null);
+      return loadSession();
+    } catch (err: unknown) {
+      const statusCode = Number((err as any)?.statusCode || 0);
+      if (statusCode === 401 || statusCode === 400) {
+        // Another refresh may have rotated the token since we read it.
+        const latest = loadSession();
+        if (latest?.refreshToken && latest.refreshToken !== current.refreshToken) return latest;
+        clearLocalSignIn();
+        return null;
+      }
+      throw err;
+    }
+  })();
+  try {
+    return await refreshInFlight;
+  } finally {
+    refreshInFlight = null;
+  }
+}
+
+// Returns a session whose access token is not about to expire, refreshing it if needed.
+async function getFreshSession(): Promise<LauncherSession> {
+  let session = loadSession();
+  if (!session?.accessToken) throw new Error("Not signed in.");
+  if (session.refreshToken && accessTokenNeedsRefresh(session)) {
+    session = await refreshLauncherSession();
+    if (!session?.accessToken) throw new SessionExpiredError();
+  }
+  return session;
+}
+
+// Make sure the access token mirrored to the Rust side is valid before calling a
+// Rust command that talks to the Fishbattery API (capes, Playit). Never throws.
+export async function ensureFreshLauncherSession(): Promise<void> {
+  try {
+    await getFreshSession();
+  } catch {
+    // Not signed in or offline: the Rust command handles a missing/expired token itself.
+  }
+}
+
+async function requestWithSession(
+  path: string,
+  init: { method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"; body?: Record<string, unknown> }
+): Promise<AuthResponse> {
+  let session = await getFreshSession();
+  try {
+    return await requestAuth(path, { ...init, accessToken: session.accessToken });
+  } catch (err: unknown) {
+    const statusCode = Number((err as any)?.statusCode || 0);
+    const msg = String((err as Error)?.message || err || "");
+    if (!shouldInvalidateLocalSession(statusCode, msg)) throw err;
+    // The access token was rejected: try one refresh, then retry once.
+    if (session.refreshToken) {
+      const refreshed = await refreshLauncherSession();
+      if (refreshed?.accessToken && refreshed.accessToken !== session.accessToken) {
+        session = refreshed;
+        try {
+          return await requestAuth(path, { ...init, accessToken: session.accessToken });
+        } catch (retryErr: unknown) {
+          const retryStatus = Number((retryErr as any)?.statusCode || 0);
+          const retryMsg = String((retryErr as Error)?.message || retryErr || "");
+          if (!shouldInvalidateLocalSession(retryStatus, retryMsg)) throw retryErr;
+        }
+      }
+    }
+    clearLocalSignIn();
+    throw new SessionExpiredError();
+  }
+}
+
 export async function requestLauncherAccountAuthed(
   path: string,
   init: { method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"; body?: Record<string, unknown> }
 ): Promise<AuthResponse> {
-  const session = loadSession();
-  if (!session?.accessToken) throw new Error("Not signed in.");
-  try {
-    return await requestAuth(path, {
-      method: init.method,
-      body: init.body,
-      accessToken: session.accessToken
-    });
-  } catch (err: unknown) {
-    const statusCode = Number((err as any)?.statusCode || 0);
-    const msg = String((err as Error)?.message || err || "");
-    if (shouldInvalidateLocalSession(statusCode, msg)) {
-      saveSession(null);
-      const db: LauncherAccountDb = { activeAccountId: null, accounts: [], updatedAt: Date.now() };
-      writeDb(db);
-      throw new Error("Session expired. Please sign in again.");
-    }
-    throw err;
-  }
+  return requestWithSession(path, init);
 }
 
 function applyAuthResponse(payload: AuthResponse, fallbackAccountId?: string | null): LauncherAccountState {
@@ -311,9 +427,17 @@ function applyAuthResponse(payload: AuthResponse, fallbackAccountId?: string | n
     updatedAt: Date.now()
   };
   writeDb(db);
+  // Routes that only renew the access token (session, profile update, ...) omit the refresh
+  // token; keep the one we already have in that case.
+  const previous = loadSession();
+  const refreshToken = payload.refreshToken
+    ? String(payload.refreshToken)
+    : previous?.refreshToken || undefined;
+  const expiresAt = Number(payload.accessTokenExpiresAt || 0);
   saveSession({
     accessToken: token,
-    refreshToken: payload.refreshToken ? String(payload.refreshToken) : undefined,
+    refreshToken,
+    accessTokenExpiresAt: Number.isFinite(expiresAt) && expiresAt > 0 ? expiresAt : null,
     accountId: activeAccountId,
     updatedAt: Date.now()
   });
@@ -338,19 +462,13 @@ export async function launcherAccountGetState(): Promise<LauncherAccountState> {
   if (!session?.accessToken) return stateFromDb(readDb());
 
   try {
-    const response = await requestAuth(PATH_SESSION, { method: "GET", accessToken: session.accessToken });
+    // Also migrates sessions stored by older launcher versions (no refresh token yet):
+    // the API answers a legacy token with a new session and a refresh token.
+    const response = await requestWithSession(PATH_SESSION, { method: "GET" });
     return applyAuthResponse(response, session.accountId ?? null);
   } catch (err: unknown) {
-    const statusCode = Number((err as any)?.statusCode || 0);
+    // Expired sessions were already cleared by requestWithSession; offline keeps cached state.
     const msg = String((err as Error)?.message || err || "");
-    const authInvalid = shouldInvalidateLocalSession(statusCode, msg);
-
-    if (authInvalid) {
-      saveSession(null);
-      const db: LauncherAccountDb = { activeAccountId: null, accounts: [], updatedAt: Date.now() };
-      writeDb(db);
-      return stateFromDb(db, msg);
-    }
     return stateFromDb(readDb(), msg);
   }
 }
@@ -405,12 +523,9 @@ export async function launcherAccountLogin2fa(challengeToken: string, code: stri
 export async function launcherAccountSwitch(accountId: string): Promise<LauncherAccountState> {
   const normalized = String(accountId || "").trim();
   if (!normalized) throw new Error("Account ID is required.");
-  const session = loadSession();
-  if (!session?.accessToken) throw new Error("Not signed in.");
-  const response = await requestAuth(PATH_SWITCH, {
+  const response = await requestWithSession(PATH_SWITCH, {
     method: "POST",
-    body: { accountId: normalized },
-    accessToken: session.accessToken
+    body: { accountId: normalized }
   });
   return applyAuthResponse(response, normalized);
 }
@@ -419,13 +534,17 @@ export async function launcherAccountLogout(): Promise<LauncherAccountState> {
   const session = loadSession();
   if (session?.accessToken && getApiBase()) {
     try {
-      await requestAuth(PATH_LOGOUT, { method: "POST", accessToken: session.accessToken });
+      // Ends the session server-side. The refresh token is enough even if the
+      // access token already expired.
+      await requestAuth(PATH_LOGOUT, {
+        method: "POST",
+        accessToken: session.accessToken,
+        body: session.refreshToken ? { refreshToken: session.refreshToken } : {}
+      });
     } catch {}
   }
-  saveSession(null);
-  const db: LauncherAccountDb = { activeAccountId: null, accounts: [], updatedAt: Date.now() };
-  writeDb(db);
-  return stateFromDb(db);
+  clearLocalSignIn();
+  return stateFromDb(readDb());
 }
 
 export async function launcherAccountUpdateProfile(patch: {
@@ -445,10 +564,9 @@ export async function launcherAccountUpdateProfile(patch: {
     body.avatarUrl = avatar || null;
   }
   if (!Object.keys(body).length) throw new Error("No profile changes provided.");
-  const response = await requestAuth(PATH_PROFILE_UPDATE, {
+  const response = await requestWithSession(PATH_PROFILE_UPDATE, {
     method: "PATCH",
-    body,
-    accessToken: session.accessToken
+    body
   });
   return applyAuthResponse(response, session.accountId ?? null);
 }
@@ -457,10 +575,7 @@ export async function launcherAccountGetSubscriptionStatus(): Promise<LauncherSu
   const session = loadSession();
   if (!session?.accessToken) throw new Error("Not signed in.");
   try {
-    const payload = await requestAuth(PATH_SUBSCRIPTION_STATUS, {
-      method: "GET",
-      accessToken: session.accessToken
-    });
+    const payload = await requestWithSession(PATH_SUBSCRIPTION_STATUS, { method: "GET" });
     const tier = normalizeTier((payload as any)?.tier);
     const premium = tier === "premium" || tier === "founder";
     const featuresRaw = ((payload as any)?.features || {}) as Record<string, unknown>;
@@ -524,9 +639,8 @@ export async function launcherAccountCheckout(plan: "monthly" | "yearly"): Promi
   const session = loadSession();
   if (!session?.accessToken) throw new Error("Not signed in.");
   const returnUrl = getBillingReturnBaseUrl();
-  const payload = await requestAuth(PATH_BILLING_CHECKOUT_SESSION, {
+  const payload = await requestWithSession(PATH_BILLING_CHECKOUT_SESSION, {
     method: "POST",
-    accessToken: session.accessToken,
     body: {
       plan: normalizedPlan,
       successUrl: returnUrl,
@@ -542,9 +656,8 @@ export async function launcherAccountBillingPortal(): Promise<boolean> {
   const session = loadSession();
   if (!session?.accessToken) throw new Error("Not signed in.");
   const returnUrl = getBillingReturnBaseUrl();
-  const payload = await requestAuth(PATH_BILLING_PORTAL_SESSION, {
+  const payload = await requestWithSession(PATH_BILLING_PORTAL_SESSION, {
     method: "POST",
-    accessToken: session.accessToken,
     body: { returnUrl }
   });
   const url = String((payload as any)?.url || "").trim();
