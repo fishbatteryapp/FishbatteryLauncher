@@ -18,8 +18,16 @@ async function attachSingleListener<T>(
 }
 
 const events = {
-  onLaunchLog: (cb: EventCallback<string>) => {
-    void attachSingleListener<string>("launch:log", unlistenLaunchLog, cb).then((unlisten) => {
+  // Each launch log line carries the instance it came from (null for launcher-wide messages).
+  onLaunchLog: (cb: EventCallback<{ instanceId: string | null; line: string }>) => {
+    void attachSingleListener<unknown>("launch:log", unlistenLaunchLog, (payload) => {
+      if (typeof payload === "string") return cb({ instanceId: null, line: payload });
+      const entry = (payload || {}) as { instanceId?: unknown; line?: unknown };
+      cb({
+        instanceId: typeof entry.instanceId === "string" && entry.instanceId ? entry.instanceId : null,
+        line: String(entry.line ?? "")
+      });
+    }).then((unlisten) => {
       unlistenLaunchLog = unlisten;
     });
   },
