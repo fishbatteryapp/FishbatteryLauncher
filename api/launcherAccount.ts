@@ -679,6 +679,35 @@ export async function launcherAccountGoogleLogin(): Promise<LauncherAccountState
   throw new Error("Google desktop launcher login is not ported yet in Tauri. Use email/password for now.");
 }
 
+export type CapeSharingState = {
+  enabled: boolean;
+  minecraftProfiles: Array<{ uuid: string; name: string | null; linkedAt: string | null }>;
+};
+
+function normalizeCapeSharing(payload: any): CapeSharingState {
+  const profiles = Array.isArray(payload?.minecraftProfiles) ? payload.minecraftProfiles : [];
+  return {
+    // Sharing is on by default; only an explicit false turns it off.
+    enabled: payload?.enabled !== false,
+    minecraftProfiles: profiles.map((p: any) => ({
+      uuid: String(p?.uuid || ""),
+      name: p?.name ? String(p.name) : null,
+      linkedAt: p?.linkedAt ? String(p.linkedAt) : null
+    }))
+  };
+}
+
+/** Whether other Fishbattery players see this account's launcher cape in-game. */
+export async function launcherAccountGetCapeSharing(): Promise<CapeSharingState> {
+  return normalizeCapeSharing(await requestWithSession("/v1/capes/sharing", { method: "GET" }));
+}
+
+export async function launcherAccountSetCapeSharing(enabled: boolean): Promise<CapeSharingState> {
+  return normalizeCapeSharing(
+    await requestWithSession("/v1/capes/sharing", { method: "PUT", body: { enabled: Boolean(enabled) } })
+  );
+}
+
 export async function hasLauncherPremiumAccess(): Promise<boolean> {
   try {
     const status = await launcherAccountGetSubscriptionStatus();

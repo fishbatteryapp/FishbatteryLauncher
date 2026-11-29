@@ -3417,15 +3417,13 @@ async fn launch_in_scope(
         let dest = cape_dir.join(file_name);
         fs::copy(&selected_cape, &dest).map_err(into_error)?;
         let dest_text = dest.to_string_lossy().to_string();
+        // The cape bridge mod reads `fishbattery.launcherCape.path`; `fishbattery.cape.path` is
+        // kept for older builds of the mod.
+        runtime_jvm_args.push(format!("-Dfishbattery.launcherCape.path={dest_text}"));
         runtime_jvm_args.push(format!("-Dfishbattery.cape.path={dest_text}"));
-        runtime_jvm_args.push(format!("-Dfishbattery.launcherPlayer.uuid={auth_uuid}"));
         let _ = emit_launch_log(
             &window,
             format!("[capes] Injected launcher cape: {dest_text}"),
-        );
-        let _ = emit_launch_log(
-            &window,
-            format!("[capes] Bound launcher cape to local player UUID: {auth_uuid}"),
         );
         let sig_path = selected_cape.with_extension(format!(
             "{}.sig",
@@ -3451,6 +3449,41 @@ async fn launch_in_scope(
             &window,
             "[capes] No local launcher cape selected for this account".to_string(),
         );
+    }
+
+    // Always tell the mod who the local player is, so it can tell them apart from other players
+    // (whose shared capes it looks up) even when no launcher cape is selected.
+    runtime_jvm_args.push(format!("-Dfishbattery.launcherPlayer.uuid={auth_uuid}"));
+    if let Some(cape_api) = accounts_capes::shared_cape_api_base() {
+        runtime_jvm_args.push(format!("-Dfishbattery.capeApi.base={cape_api}"));
+    }
+    // Link this Minecraft profile to the signed-in Fishbattery account in the background, so
+    // other Fishbattery players see this player's cape. Never delays or fails the launch.
+    {
+        let app = app.clone();
+        let instance_id = safe_instance_id.clone();
+        let minecraft_token = access_token.clone();
+        let minecraft_uuid = auth_uuid.clone();
+        let minecraft_name = auth_name.clone();
+        tauri::async_runtime::spawn(async move {
+            let result = accounts_capes::link_minecraft_profile_for_shared_capes(
+                &app,
+                &minecraft_token,
+                &minecraft_uuid,
+                &minecraft_name,
+            )
+            .await;
+            let line = match result {
+                Ok(accounts_capes::ProfileLinkOutcome::Linked) => {
+                    Some(format!("[capes] Linked {minecraft_name} to your Fishbattery account for shared capes"))
+                }
+                Ok(_) => None,
+                Err(err) => Some(format!("[capes] Could not link {minecraft_name} for shared capes: {err}")),
+            };
+            if let Some(line) = line {
+                let _ = emit_instance_log_app(&app, &instance_id, line);
+            }
+        });
     }
 
     let mut resolved_jvm_args: Vec<String> = Vec::new();
