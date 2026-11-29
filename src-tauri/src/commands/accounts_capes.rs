@@ -2149,3 +2149,305 @@ pub async fn skins_upload_official(
     let profile = fetch_minecraft_profile(&client, &account).await?;
     Ok(profile_to_cape_state(&client, &account, &profile).await)
 }
+
+// ---------------------------------------------------------------------------------------------
+// Shared capes: prove to the Fishbattery API that this launcher's Fishbattery account owns the
+// Minecraft profile being launched, so other players' cape bridge mods can show its cape.
+//
+// The proof is Mojang's own server-join handshake: the API hands out a random serverId, we
+// "join" it with the Minecraft access token (sent only to Mojang, exactly as joining a server
+// does), and the API checks with Mojang's `hasJoined` that this profile joined that serverId.
+// The Minecraft token never reaches the Fishbattery API.
+// ---------------------------------------------------------------------------------------------
+
+const MOJANG_SESSION_JOIN_URL: &str = "https://sessionserver.mojang.com/session/minecraft/join";
+/// Re-prove ownership at most once a day per Minecraft profile + Fishbattery account.
+const PROFILE_LINK_REFRESH_MS: u64 = 24 * 60 * 60 * 1000;
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+struct ProfileLinkDb {
+    #[serde(default, rename = "byMinecraftUuid")]
+    by_minecraft_uuid: HashMap<String, ProfileLinkRecord>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct ProfileLinkRecord {
+    #[serde(rename = "fishbatteryAccountId")]
+    fishbattery_account_id: String,
+    #[serde(rename = "linkedAt")]
+    linked_at: u64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProfileLinkOutcome {
+    NotSignedIn,
+    AlreadyLinked,
+    Linked,
+}
+
+fn profile_link_db_path(app: &tauri::AppHandle) -> AppResult<PathBuf> {
+    Ok(app_data_root(app)?.join("capes").join("profile-links.json"))
+}
+
+fn unix_ms_now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+/// 32 lowercase hex characters, or None if `raw` is not a UUID.
+pub(crate) fn undashed_minecraft_uuid(raw: &str) -> Option<String> {
+    let hex: String = raw.trim().chars().filter(|c| *c != '-').collect::<String>().to_ascii_lowercase();
+    (hex.len() == 32 && hex.chars().all(|c| c.is_ascii_hexdigit())).then_some(hex)
+}
+
+/// The API base handed to the cape bridge mod (`-Dfishbattery.capeApi.base`). The mod only
+/// accepts HTTPS (or plain HTTP to localhost), so anything else is dropped here as well.
+pub fn shared_cape_api_base() -> Option<String> {
+    let base = launcher_api_base();
+    let parsed = url::Url::parse(&base).ok()?;
+    let host = parsed.host_str().unwrap_or("").to_ascii_lowercase();
+    let ok = match parsed.scheme() {
+        "https" => !host.is_empty(),
+        "http" => host == "localhost" || host == "127.0.0.1",
+        _ => false,
+    };
+    ok.then_some(base)
+}
+
+fn link_is_fresh(db: &ProfileLinkDb, uuid: &str, account_id: &str, now: u64) -> bool {
+    db.by_minecraft_uuid.get(uuid).is_some_and(|record| {
+        record.fishbattery_account_id == account_id
+            && now.saturating_sub(record.linked_at) < PROFILE_LINK_REFRESH_MS
+    })
+}
+
+async fn post_fishbattery_json(
+    client: &reqwest::Client,
+    api_base: &str,
+    path: &str,
+    access_token: &str,
+    body: serde_json::Value,
+) -> AppResult<serde_json::Value> {
+    let url = absolute_url_from_base(api_base, path);
+    let res = client
+        .post(url)
+        .header(reqwest::header::AUTHORIZATION, format!("Bearer {access_token}"))
+        .header(reqwest::header::ACCEPT, "application/json")
+        .header("X-Fishbattery-Client", "launcher")
+        .json(&body)
+        .send()
+        .await
+        .map_err(into_error)?;
+    let status = res.status();
+    let text = res.text().await.unwrap_or_default();
+    if !status.is_success() {
+        let message = serde_json::from_str::<serde_json::Value>(&text)
+            .ok()
+            .and_then(|v| v.get("error").and_then(|e| e.as_str()).map(str::to_string))
+            .unwrap_or_else(|| text.trim().chars().take(200).collect());
+        return Err(format!("Fishbattery API {path} returned {}: {message}", status.as_u16()));
+    }
+    serde_json::from_str(&text).map_err(into_error)
+}
+
+/// Challenge -> Mojang join -> complete. `uuid` must already be undashed.
+async fn prove_profile_ownership(
+    client: &reqwest::Client,
+    api_base: &str,
+    mojang_join_url: &str,
+    fishbattery_token: &str,
+    minecraft_access_token: &str,
+    uuid: &str,
+    name: &str,
+) -> AppResult<()> {
+    let challenge = post_fishbattery_json(
+        client,
+        api_base,
+        "/v1/capes/minecraft-link/challenge",
+        fishbattery_token,
+        serde_json::json!({}),
+    )
+    .await?;
+    let server_id = challenge
+        .get("serverId")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && s.len() <= 64 && s.chars().all(|c| c.is_ascii_alphanumeric()))
+        .ok_or_else(|| "shared capes: API returned no challenge".to_string())?
+        .to_string();
+
+    let join = client
+        .post(mojang_join_url)
+        .json(&serde_json::json!({
+            "accessToken": minecraft_access_token,
+            "selectedProfile": uuid,
+            "serverId": server_id,
+        }))
+        .send()
+        .await
+        .map_err(into_error)?;
+    if !join.status().is_success() {
+        return Err(format!(
+            "shared capes: Mojang session server refused the join ({})",
+            join.status().as_u16()
+        ));
+    }
+
+    post_fishbattery_json(
+        client,
+        api_base,
+        "/v1/capes/minecraft-link/complete",
+        fishbattery_token,
+        serde_json::json!({ "serverId": server_id, "username": name }),
+    )
+    .await?;
+    Ok(())
+}
+
+/// Links `minecraft_uuid` to the signed-in Fishbattery account (if any). Cheap when the link
+/// was made recently; otherwise three small requests (API challenge, Mojang join, API complete).
+pub async fn link_minecraft_profile_for_shared_capes(
+    app: &tauri::AppHandle,
+    minecraft_access_token: &str,
+    minecraft_uuid: &str,
+    minecraft_name: &str,
+) -> AppResult<ProfileLinkOutcome> {
+    let session = read_launcher_session_db(app)?;
+    let access_token = session.access_token.unwrap_or_default().trim().to_string();
+    let account_id = session.account_id.unwrap_or_default().trim().to_string();
+    if access_token.is_empty() || account_id.is_empty() {
+        return Ok(ProfileLinkOutcome::NotSignedIn);
+    }
+    let uuid = undashed_minecraft_uuid(minecraft_uuid)
+        .ok_or_else(|| "shared capes: invalid Minecraft profile id".to_string())?;
+    let name = minecraft_name.trim();
+    if name.is_empty() || minecraft_access_token.trim().is_empty() {
+        return Err("shared capes: Minecraft profile is missing a name or session".to_string());
+    }
+
+    let db_path = profile_link_db_path(app)?;
+    let mut db: ProfileLinkDb = safe_read_json(&db_path, ProfileLinkDb::default());
+    if link_is_fresh(&db, &uuid, &account_id, unix_ms_now()) {
+        return Ok(ProfileLinkOutcome::AlreadyLinked);
+    }
+
+    let client = reqwest::Client::builder()
+        .connect_timeout(Duration::from_secs(10))
+        .timeout(Duration::from_secs(20))
+        .user_agent("FishbatteryLauncher")
+        .build()
+        .map_err(into_error)?;
+    prove_profile_ownership(
+        &client,
+        &launcher_api_base(),
+        MOJANG_SESSION_JOIN_URL,
+        &access_token,
+        minecraft_access_token,
+        &uuid,
+        name,
+    )
+    .await?;
+
+    db.by_minecraft_uuid.insert(
+        uuid,
+        ProfileLinkRecord {
+            fishbattery_account_id: account_id,
+            linked_at: unix_ms_now(),
+        },
+    );
+    let _ = safe_write_json(&db_path, &db);
+    Ok(ProfileLinkOutcome::Linked)
+}
+
+#[cfg(test)]
+mod shared_cape_tests {
+    use super::*;
+
+    #[test]
+    fn minecraft_uuids_are_normalised() {
+        assert_eq!(
+            undashed_minecraft_uuid("069A79F4-44E9-4726-A5BE-FCA90E38AAF5").as_deref(),
+            Some("069a79f444e94726a5befca90e38aaf5")
+        );
+        assert_eq!(
+            undashed_minecraft_uuid("069a79f444e94726a5befca90e38aaf5").as_deref(),
+            Some("069a79f444e94726a5befca90e38aaf5")
+        );
+        assert_eq!(undashed_minecraft_uuid("Steve"), None);
+        assert_eq!(undashed_minecraft_uuid(""), None);
+        assert_eq!(undashed_minecraft_uuid("zz9a79f444e94726a5befca90e38aaf5"), None);
+    }
+
+    #[test]
+    fn links_are_refreshed_daily_and_per_account() {
+        let mut db = ProfileLinkDb::default();
+        let uuid = "069a79f444e94726a5befca90e38aaf5";
+        let now = 10 * PROFILE_LINK_REFRESH_MS;
+        assert!(!link_is_fresh(&db, uuid, "acct-1", now));
+        db.by_minecraft_uuid.insert(
+            uuid.to_string(),
+            ProfileLinkRecord { fishbattery_account_id: "acct-1".into(), linked_at: now - 1000 },
+        );
+        assert!(link_is_fresh(&db, uuid, "acct-1", now));
+        // A different Fishbattery account on this launcher must prove ownership itself.
+        assert!(!link_is_fresh(&db, uuid, "acct-2", now));
+        // A day later the link is proven again (e.g. in case it was taken over elsewhere).
+        assert!(!link_is_fresh(&db, uuid, "acct-1", now + PROFILE_LINK_REFRESH_MS));
+    }
+
+    #[test]
+    fn only_secure_api_bases_reach_the_mod() {
+        std::env::set_var("FISHBATTERY_ACCOUNT_API", "https://api.fishbattery.app/");
+        assert_eq!(shared_cape_api_base().as_deref(), Some("https://api.fishbattery.app"));
+        std::env::set_var("FISHBATTERY_ACCOUNT_API", "http://localhost:8787");
+        assert_eq!(shared_cape_api_base().as_deref(), Some("http://localhost:8787"));
+        std::env::set_var("FISHBATTERY_ACCOUNT_API", "http://api.example.com");
+        assert_eq!(shared_cape_api_base(), None);
+        std::env::remove_var("FISHBATTERY_ACCOUNT_API");
+        assert_eq!(shared_cape_api_base().as_deref(), Some("https://api.fishbattery.app"));
+    }
+
+    /// End-to-end against a running auth API whose MOJANG_SESSION_SERVER points at a fake
+    /// session server. Run with FB_TEST_API, FB_TEST_MOJANG_JOIN, FB_TEST_MC_TOKEN,
+    /// FB_TEST_MC_UUID and FB_TEST_MC_NAME set: `cargo test -- --ignored shared_cape_link`.
+    #[tokio::test]
+    #[ignore]
+    async fn shared_cape_link_end_to_end() {
+        let env = |k: &str| std::env::var(k).unwrap_or_else(|_| panic!("{k} not set"));
+        let (api, join_url) = (env("FB_TEST_API"), env("FB_TEST_MOJANG_JOIN"));
+        let (mc_token, mc_uuid, mc_name) = (env("FB_TEST_MC_TOKEN"), env("FB_TEST_MC_UUID"), env("FB_TEST_MC_NAME"));
+        let client = reqwest::Client::new();
+        let stamp = unix_ms_now();
+        let reg: serde_json::Value = client
+            .post(format!("{api}/v1/auth/register"))
+            .json(&serde_json::json!({
+                "email": format!("rust-{stamp}@example.test"),
+                "password": "password-123",
+                "displayName": format!("Rust{stamp}"),
+            }))
+            .send().await.unwrap().json().await.unwrap();
+        let token = reg["accessToken"].as_str().unwrap().to_string();
+        let uuid = undashed_minecraft_uuid(&mc_uuid).unwrap();
+
+        // Wrong Minecraft token: Mojang refuses the join and nothing is linked.
+        let bad = prove_profile_ownership(&client, &api, &join_url, &token, "wrong-token", &uuid, &mc_name).await;
+        assert!(bad.unwrap_err().contains("refused the join"));
+        // Right token but someone else's name: the API's hasJoined check fails.
+        let wrong_name = prove_profile_ownership(&client, &api, &join_url, &token, &mc_token, &uuid, "NotMe").await;
+        let wrong_name = wrong_name.unwrap_err();
+        assert!(wrong_name.contains("403"), "expected 403, got {wrong_name}");
+
+        prove_profile_ownership(&client, &api, &join_url, &token, &mc_token, &uuid, &mc_name)
+            .await
+            .expect("link succeeds");
+        let sharing: serde_json::Value = client
+            .get(format!("{api}/v1/capes/sharing"))
+            .bearer_auth(&token)
+            .send().await.unwrap().json().await.unwrap();
+        assert_eq!(sharing["enabled"], true);
+        assert_eq!(sharing["minecraftProfiles"][0]["uuid"], uuid.as_str());
+        assert_eq!(sharing["minecraftProfiles"][0]["name"], mc_name.as_str());
+    }
+}

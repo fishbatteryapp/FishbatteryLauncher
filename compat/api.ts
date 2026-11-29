@@ -13,6 +13,7 @@ import {
   ensureFreshLauncherSession,
   launcherAccountBillingPortal,
   launcherAccountCheckout,
+  launcherAccountGetCapeSharing,
   launcherAccountGetState,
   launcherAccountGetSubscriptionStatus,
   launcherAccountGoogleLogin,
@@ -21,6 +22,7 @@ import {
   launcherAccountLogout,
   launcherAccountOpenUpgradePage,
   launcherAccountRegister,
+  launcherAccountSetCapeSharing,
   launcherAccountSwitch,
   launcherAccountUpdateProfile
 } from "@/api/launcherAccount";
@@ -34,6 +36,8 @@ import { modrinthPacksSearch, providerPacksSearch } from "@/api/packsSearch";
 
 const explicitApiMethods: Record<string, (...args: any[]) => Promise<unknown>> = {
   launcherAccountGetState: () => launcherAccountGetState(),
+  launcherAccountGetCapeSharing: () => launcherAccountGetCapeSharing(),
+  launcherAccountSetCapeSharing: (enabled: boolean) => launcherAccountSetCapeSharing(enabled),
   launcherAccountRegister: (email: string, password: string, displayName?: string) =>
     launcherAccountRegister(email, password, displayName),
   launcherAccountLogin: (email: string, password: string) => launcherAccountLogin(email, password),

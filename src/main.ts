@@ -3750,6 +3750,72 @@ async function refreshSidebarCharacterPreview(forceRefreshOfficial = false) {
 }
 
 // Render capes view.
+// "Show my cape to other Fishbattery players" (on by default). Rendered immediately with the
+// default and updated once the API answers, so the capes page never waits on it.
+let capeSharingCache: { enabled: boolean; profiles: string[] } | null = null;
+
+function capeSharingHelpText(profiles: string[]) {
+  const base = "Players using Fishbattery see your launcher cape in-game.";
+  return profiles.length
+    ? `${base} Linked Minecraft profiles: ${profiles.join(", ")}.`
+    : `${base} Your Minecraft profile is linked automatically the next time you launch.`;
+}
+
+function buildCapeSharingRow() {
+  const cached = capeSharingCache;
+  const { row, left } = makeRow(
+    "Show my cape to other Fishbattery players",
+    capeSharingHelpText(cached?.profiles ?? [])
+  );
+  row.style.marginTop = "10px";
+  const help = left.querySelector(".setHelp") as HTMLElement | null;
+  let busy = false;
+  const sw = makeSwitch(cached?.enabled ?? true, (enabled) => {
+    if (busy) return;
+    busy = true;
+    void backend
+      .launcherAccountSetCapeSharing(enabled)
+      .then((next: any) => {
+        capeSharingCache = {
+          enabled: next.enabled,
+          profiles: (next.minecraftProfiles || []).map((p: any) => p.name || p.uuid)
+        };
+        if (help) help.textContent = capeSharingHelpText(capeSharingCache.profiles);
+        setStatus(enabled ? "Other Fishbattery players can now see your cape." : "Your cape is now hidden from other players.");
+      })
+      .catch((err: unknown) => {
+        // Put the switch back so it shows what the server actually has.
+        const input = sw.querySelector("input") as HTMLInputElement | null;
+        if (input && input.checked === enabled) input.click();
+        setStatus(`Could not update cape sharing: ${String((err as Error)?.message || err)}`);
+      })
+      .finally(() => {
+        busy = false;
+      });
+  });
+  row.appendChild(sw);
+
+  void backend
+    .launcherAccountGetCapeSharing()
+    .then((current: any) => {
+      capeSharingCache = {
+        enabled: current.enabled,
+        profiles: (current.minecraftProfiles || []).map((p: any) => p.name || p.uuid)
+      };
+      if (help) help.textContent = capeSharingHelpText(capeSharingCache.profiles);
+      const input = sw.querySelector("input") as HTMLInputElement | null;
+      if (input && input.checked !== current.enabled) {
+        busy = true; // reflect the server state without saving it back
+        input.click();
+        busy = false;
+      }
+    })
+    .catch(() => {
+      // Older API or offline: keep the default and let a toggle report any error.
+    });
+  return row;
+}
+
 async function renderCapesView(forceRefresh = false, officialStateOverride: any | null = null) {
   const previousScrollTop = viewCapes.scrollTop || 0;
   disposeCharacterPreviewsWithin(capesPanelRoot);
@@ -4077,6 +4143,10 @@ async function renderCapesView(forceRefresh = false, officialStateOverride: any 
     ? "Launcher cape catalog from your Fishbattery cloud account, plus one custom Premium cape upload per Minecraft account."
     : "Launcher cape catalog from your Fishbattery cloud account.";
   localSection.appendChild(localSub);
+
+  if (state.launcherAccount?.activeAccountId) {
+    localSection.appendChild(buildCapeSharingRow());
+  }
 
   if (activeMcId && hasPremium()) {
     const localActions = document.createElement("div");

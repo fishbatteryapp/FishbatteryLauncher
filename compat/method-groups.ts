@@ -11,6 +11,8 @@ export const API_METHODS = new Set([
   "launcherAccountBillingPortal",
   "launcherAccountOpenUpgradePage",
   "launcherAccountUpdateProfile",
+  "launcherAccountGetCapeSharing",
+  "launcherAccountSetCapeSharing",
   "cloudSyncGetState",
   "cloudSyncSyncNow",
   "cloudWorldSyncGetState",

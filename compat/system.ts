@@ -242,7 +242,9 @@ const phase7Commands: Record<string, (...args: unknown[]) => Promise<unknown>> =
     instanceId: string,
     accountId: string,
     runtimePrefs?: { jvmArgs?: string; preLaunch?: string; postExit?: string; serverAddress?: string }
-  ) => invoke("launch", { instanceId, accountId, runtimePrefs }),
+  ) =>
+    // Launch links the Minecraft profile for shared capes with the mirrored launcher token.
+    ensureFreshLauncherSession().then(() => invoke("launch", { instanceId, accountId, runtimePrefs })),
   launchIsRunning: (instanceId: string) => invoke("launch_is_running", { instanceId }),
   launchStop: (instanceId: string) => invoke("launch_stop", { instanceId }),
   launchDiagnose: (instanceId: string, lines: string[]) => invoke("launch_diagnose", { instanceId, lines }),

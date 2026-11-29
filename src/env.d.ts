@@ -269,6 +269,14 @@ declare global {
       launcherAccountCheckout: (plan: "monthly" | "yearly") => Promise<boolean>;
       launcherAccountBillingPortal: () => Promise<boolean>;
       launcherAccountOpenUpgradePage: () => Promise<boolean>;
+      launcherAccountGetCapeSharing: () => Promise<{
+        enabled: boolean;
+        minecraftProfiles: Array<{ uuid: string; name: string | null; linkedAt: string | null }>;
+      }>;
+      launcherAccountSetCapeSharing: (enabled: boolean) => Promise<{
+        enabled: boolean;
+        minecraftProfiles: Array<{ uuid: string; name: string | null; linkedAt: string | null }>;
+      }>;
       launcherAccountUpdateProfile: (patch: {
         displayName?: string;
         avatarUrl?: string | null;
