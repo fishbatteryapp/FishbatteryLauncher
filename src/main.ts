@@ -13060,8 +13060,25 @@ function buildRunningSignature(instances: any[], snapshot: RunningSnapshot): str
 }
 
 // Update topbar running pill.
+// Download progress of the launch being prepared (null when nothing is downloading).
+let launchDownloadProgress: { instanceId: string; stage: string; done: number; total: number } | null = null;
+let lastTopbarRunningCount = 0;
+
 function updateTopbarRunningPill(runningCount: number) {
   if (!windowTopbarPill) return;
+  lastTopbarRunningCount = runningCount;
+  const progress = launchDownloadProgress;
+  if (progress && progress.total > 0 && progress.done < progress.total) {
+    const pct = Math.floor((progress.done / progress.total) * 100);
+    const stageLabel = progress.stage === "asset" ? "assets" : progress.stage === "library" ? "libraries" : "files";
+    windowTopbarPill.classList.add("isDownloading");
+    windowTopbarPill.style.setProperty("--progress", `${pct}%`);
+    windowTopbarPill.textContent =
+      `Downloading ${stageLabel} ${progress.done.toLocaleString()} / ${progress.total.toLocaleString()} (${pct}%)`;
+    return;
+  }
+  windowTopbarPill.classList.remove("isDownloading");
+  windowTopbarPill.style.removeProperty("--progress");
   if (runningCount <= 0) {
     windowTopbarPill.textContent = "No instances running";
     return;
@@ -15646,6 +15663,16 @@ btnOpenInstanceFolder3.onclick = () =>
     if (!editInstanceId) return;
     await backend.instancesOpenSubfolder(editInstanceId, "shaderpacks");
   });
+
+backend.onLaunchProgress((progress) => {
+  const done = Math.max(0, Number(progress?.done || 0));
+  const total = Math.max(0, Number(progress?.total || 0));
+  launchDownloadProgress =
+    total > 0 && done < total
+      ? { instanceId: String(progress?.instanceId || ""), stage: String(progress?.stage || ""), done, total }
+      : null;
+  updateTopbarRunningPill(lastTopbarRunningCount);
+});
 
 backend.onLaunchLog((line) => {
   appendLog(line);

@@ -6,6 +6,7 @@ type EventCallback<T> = (payload: T) => void;
 
 let unlistenLaunchLog: UnlistenFn | null = null;
 let unlistenUpdaterEvent: UnlistenFn | null = null;
+let unlistenLaunchProgress: UnlistenFn | null = null;
 
 async function attachSingleListener<T>(
   eventName: string,
@@ -20,6 +21,12 @@ const events = {
   onLaunchLog: (cb: EventCallback<string>) => {
     void attachSingleListener<string>("launch:log", unlistenLaunchLog, cb).then((unlisten) => {
       unlistenLaunchLog = unlisten;
+    });
+  },
+  // Download progress while preparing a launch: { instanceId, stage, done, total }.
+  onLaunchProgress: (cb: EventCallback<unknown>) => {
+    void attachSingleListener<unknown>("launch:progress", unlistenLaunchProgress, cb).then((unlisten) => {
+      unlistenLaunchProgress = unlisten;
     });
   },
   onUpdaterEvent: (cb: EventCallback<unknown>) => {

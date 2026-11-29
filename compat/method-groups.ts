@@ -150,5 +150,6 @@ export const SYSTEM_METHODS = new Set([
   "preflightRun",
   "preflightGetLast",
   "onLaunchLog",
+  "onLaunchProgress",
   "onUpdaterEvent"
 ]);

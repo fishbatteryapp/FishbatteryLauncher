@@ -1220,6 +1220,9 @@ declare global {
       optimizerRestore: (instanceId: string) => Promise<boolean>;
 
       onLaunchLog: (cb: (line: string) => void) => void;
+      onLaunchProgress: (
+        cb: (progress: { instanceId: string; stage: string; done: number; total: number }) => void
+      ) => void;
       onUpdaterEvent: (cb: (evt: any) => void) => void;
     };
   }
