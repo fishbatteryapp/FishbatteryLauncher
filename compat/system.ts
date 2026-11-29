@@ -250,9 +250,6 @@ const phase8Commands: Record<string, (...args: unknown[]) => Promise<unknown>> =
   optimizerApply: (instanceId: string, profile: "conservative" | "balanced" | "aggressive") =>
     invoke("optimizer_apply", { instanceId, profile }),
   optimizerRestore: (instanceId: string) => invoke("optimizer_restore", { instanceId }),
-  benchmarkRun: (instanceId: string, profile?: "conservative" | "balanced" | "aggressive") =>
-    invoke("benchmark_run", { instanceId, profile }),
-  benchmarkList: (instanceId: string) => invoke("benchmark_list", { instanceId }),
   updaterGetState: () => invoke("updater_get_state"),
   updaterGetChannel: () => invoke("updater_get_channel"),
   updaterSetChannel: (channel: "stable" | "beta") => invoke("updater_set_channel", { channel }),

@@ -172,8 +172,6 @@ fn main() {
       commands::maintenance::optimizer_preview,
       commands::maintenance::optimizer_apply,
       commands::maintenance::optimizer_restore,
-      commands::maintenance::benchmark_run,
-      commands::maintenance::benchmark_list,
       commands::maintenance::updater_get_state,
       commands::maintenance::updater_get_channel,
       commands::maintenance::updater_set_channel,

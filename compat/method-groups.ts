@@ -137,8 +137,6 @@ export const SYSTEM_METHODS = new Set([
   "optimizerPreview",
   "optimizerApply",
   "optimizerRestore",
-  "benchmarkRun",
-  "benchmarkList",
   "updaterGetState",
   "updaterGetChannel",
   "updaterSetChannel",

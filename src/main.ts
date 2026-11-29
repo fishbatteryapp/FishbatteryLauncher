@@ -403,7 +403,6 @@ const instancePreset = $("instancePreset") as HTMLSelectElement;
 const optProfile = $("optProfile") as HTMLSelectElement;
 const btnOptimizeInstance = $("btnOptimizeInstance");
 const btnRestoreOptimization = $("btnRestoreOptimization");
-const btnRunBenchmark = $("btnRunBenchmark");
 const serverNameInput = $("serverNameInput") as HTMLInputElement;
 const serverAddressInput = $("serverAddressInput") as HTMLInputElement;
 const btnSaveServerEntry = $("btnSaveServerEntry");
@@ -6182,9 +6181,6 @@ function renderProfileImage(summary: Awaited<ReturnType<typeof backend.profileGe
     `Playtime: ${formatPlaytime(summary.totals.totalPlaytimeMs)}`,
     `Installed mods: ${summary.totals.installedMods}`,
     `Instances: ${summary.totals.instances}`,
-    summary.bestBenchmark
-      ? `Best benchmark: ${summary.bestBenchmark.avgFps} FPS (${summary.bestBenchmark.instanceName})`
-      : "Best benchmark: none",
     `Hardware (public): ${summary.hardwarePublic.cpuCores} cores, ${summary.hardwarePublic.ram} RAM`
   ];
 
@@ -7869,30 +7865,6 @@ async function restoreActiveModalOptimization() {
   appendLog("[optimizer] Restored optimization defaults.");
 }
 
-// Run active modal benchmark.
-async function runActiveModalBenchmark() {
-  const id = editInstanceId;
-  if (!id) {
-    alert("Select an instance first.");
-    return;
-  }
-  const profile = (optProfile.value || "balanced") as "conservative" | "balanced" | "aggressive";
-  const run = await backend.benchmarkRun(id, profile);
-  const all = await backend.benchmarkList(id);
-  const prev = all[1] ?? null;
-  const compare = prev
-    ? `\nCompared to previous: avgFPS ${run.avgFps - prev.avgFps >= 0 ? "+" : ""}${run.avgFps - prev.avgFps}`
-    : "";
-  alert(
-    `Benchmark estimate complete (${run.profile})\n` +
-      `Estimated Avg FPS: ${run.avgFps}\n` +
-      `Estimated 1% Low FPS: ${run.low1Fps}\n` +
-      `Estimated Max Memory: ${run.maxMemoryMb} MB\n` +
-      `Duration: ${run.durationMs} ms${compare}`
-  );
-  appendLog(`[benchmark] ${run.avgFps} avg / ${run.low1Fps} low1 / ${run.maxMemoryMb}MB max`);
-}
-
 // Render settings panels.
 function renderSettingsPanels() {
   const s = getSettings();
@@ -8788,12 +8760,6 @@ async function renderProfileSettingsPanel() {
       {
         title: "Hardware",
         value: `${summary.hardware.cpuCores} cores / ${summary.hardwarePublic.ram} RAM / GPU ${summary.hardwarePublic.gpu}`
-      },
-      {
-        title: "Benchmark",
-        value: summary.bestBenchmark
-          ? `${summary.bestBenchmark.avgFps} FPS best (${summary.bestBenchmark.instanceName})`
-          : "No benchmark runs yet"
       }
     ];
 
@@ -8882,14 +8848,7 @@ async function renderProfileSettingsPanel() {
           },
           activePreset: formatPresetLabel(summary.activeInstance?.presetId),
           hardware: summary.hardwarePublic,
-          benchmark: summary.bestBenchmark
-            ? {
-                avgFps: summary.bestBenchmark.avgFps,
-                low1Fps: summary.bestBenchmark.low1Fps,
-                profile: summary.bestBenchmark.profile,
-                instanceName: summary.bestBenchmark.instanceName
-              }
-            : null,
+          benchmark: null,
           setups: summary.setups.slice(0, 8).map((setup) => ({
             name: setup.name,
             version: setup.mcVersion,
@@ -8897,7 +8856,7 @@ async function renderProfileSettingsPanel() {
             installedMods: setup.installedMods,
             playtime: formatPlaytime(setup.playtimeMs),
             preset: formatPresetLabel(setup.presetId),
-            benchmarkFps: setup.latestBenchmark?.avgFps ?? null
+            benchmarkFps: null
           }))
         };
         let profileUrl = "";
@@ -8908,7 +8867,6 @@ async function renderProfileSettingsPanel() {
         const publicSnippet =
           `Fishbattery profile: ${formatPlaytime(summary.totals.totalPlaytimeMs)} playtime, ` +
           `${summary.totals.installedMods} installed mods, ` +
-          `${summary.bestBenchmark ? `${summary.bestBenchmark.avgFps} FPS best` : "no benchmark yet"}, ` +
           `${summary.hardwarePublic.cpuCores} cores / ${summary.hardwarePublic.ram} RAM.`;
         const payload = visibility.publicEnabled && profileUrl ? `${publicSnippet}\n${profileUrl}` : publicSnippet;
         await navigator.clipboard.writeText(payload);
@@ -8965,7 +8923,7 @@ async function renderProfileSettingsPanel() {
 
     const setupsHelp = document.createElement("div");
     setupsHelp.className = "setHelp";
-    setupsHelp.textContent = "Per-instance setup summary (mods, preset, playtime, latest benchmark).";
+    setupsHelp.textContent = "Per-instance setup summary (mods, preset, playtime).";
     settingsPanelProfile.appendChild(setupsHelp);
 
     const setupRows = summary.setups.slice(0, 12);
@@ -8989,8 +8947,7 @@ async function renderProfileSettingsPanel() {
         meta.className = "setHelp";
         meta.textContent =
           `${setup.installedMods} mods | ${formatPresetLabel(setup.presetId)} | ` +
-          `${formatPlaytime(setup.playtimeMs)} playtime` +
-          (setup.latestBenchmark ? ` | ${setup.latestBenchmark.avgFps} FPS` : " | no benchmark");
+          `${formatPlaytime(setup.playtimeMs)} playtime`;
         left.appendChild(label);
         left.appendChild(meta);
         row.appendChild(left);
@@ -15340,7 +15297,6 @@ btnCopyDiagnosisReport.onclick = () =>
 
 btnOptimizeInstance.onclick = () => guarded(async () => optimizeActiveModalInstance());
 btnRestoreOptimization.onclick = () => guarded(async () => restoreActiveModalOptimization());
-btnRunBenchmark.onclick = () => guarded(async () => runActiveModalBenchmark());
 btnSaveServerEntry.onclick = () =>
   guarded(async () => {
     if (!editInstanceId || modalMode !== "edit") {
