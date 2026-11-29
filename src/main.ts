@@ -701,6 +701,8 @@ type CloudSyncUiState = {
 };
 
 type CloudWorldSyncSummaryUi = {
+  previousVersionsPerWorld?: number;
+  versionsStorageBytes?: number;
   currentPlan: "free" | "premium";
   subscriptionTier: "free" | "premium" | "founder";
   planLabel: "Free" | "Premium";
@@ -7383,6 +7385,148 @@ async function removeCloudSyncedWorld(item: CloudWorldSyncItemUi, inst?: any) {
   }
 }
 
+// Version history of a synced world (Premium keeps the last few cloud uploads).
+// Each version can be downloaded onto this device (the local copy is kept as a backup) or
+// made the cloud copy for every device (reversible: the replaced copy becomes a version).
+async function showWorldVersionsDialog(item: CloudWorldSyncItemUi, inst: any) {
+  const worldLabel = item.worldName || item.worldId || "World";
+  const perWorld = Number(cloudWorldSyncState.summary.previousVersionsPerWorld || 0);
+  if (perWorld <= 0) {
+    const upgrade = await showLauncherConfirm(
+      `Version history is a Premium feature.\n\nPremium keeps the last 4 cloud uploads of each synced world, so you can roll back a bad sync.`
+    );
+    if (upgrade) await openUpgradeFlow();
+    return;
+  }
+
+  let listing: { previousVersionsPerWorld: number; versions: Array<{ id: string; uploadedAt: number; compressedSizeBytes: number }> };
+  try {
+    listing = await backend.cloudWorldSyncListVersions(String(item.id || ""));
+  } catch (err: unknown) {
+    await showLauncherAlert(`Could not load versions of "${worldLabel}": ${worldSyncErrorText(err)}`);
+    return;
+  }
+
+  await new Promise<void>((resolve) => {
+    const backdrop = document.createElement("div");
+    backdrop.className = "launcherDialogBackdrop";
+    const panel = document.createElement("div");
+    panel.className = "launcherDialog worldVersionsDialog";
+    const heading = document.createElement("h3");
+    heading.className = "launcherDialogTitle";
+    heading.textContent = `Versions of "${worldLabel}"`;
+    const intro = document.createElement("p");
+    intro.className = "launcherDialogBody";
+    intro.textContent = listing.versions.length
+      ? `Current cloud copy: ${formatRelativeTimestamp(Number(item.lastSyncedAt || item.updatedAt || 0))}. ` +
+        `Earlier uploads (the last ${listing.previousVersionsPerWorld} are kept):`
+      : "No earlier uploads yet. Each time this world syncs again, the previous cloud copy is kept here.";
+    const list = document.createElement("div");
+    list.className = "worldVersionsList";
+
+    let finished = false;
+    const close = () => {
+      if (finished) return;
+      finished = true;
+      document.removeEventListener("keydown", onKeyDown);
+      backdrop.remove();
+      resolve();
+    };
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape") close();
+    };
+
+    for (const version of listing.versions) {
+      const row = document.createElement("div");
+      row.className = "worldVersionRow";
+      const label = document.createElement("div");
+      label.className = "worldVersionLabel";
+      const when = new Date(Number(version.uploadedAt || 0));
+      label.textContent = `${when.toLocaleString()} • ${formatBytes(Number(version.compressedSizeBytes || 0))}`;
+
+      const downloadBtn = document.createElement("button");
+      downloadBtn.className = "btn";
+      downloadBtn.textContent = "Download here";
+      downloadBtn.title = "Replace the copy on this device. Your current local copy is kept as a backup.";
+      downloadBtn.onclick = async () => {
+        const ok = await showLauncherConfirm(
+          `Replace "${worldLabel}" on this device with the version from ${when.toLocaleString()}?\n\nYour current local copy is moved to a backup folder, not deleted.`
+        );
+        if (!ok) return;
+        close();
+        try {
+          const result = await backend.cloudWorldSyncDownloadVersion({
+            syncWorldId: String(item.id || ""),
+            versionId: version.id,
+            instanceId: String(inst?.id || item.instanceId || ""),
+            worldId: String(item.worldId || "")
+          });
+          if (selectedInstanceId === String(inst?.id || "") && selectedInstanceTab === "worlds") {
+            await renderInstanceWorldsPage(inst);
+          }
+          await showLauncherAlert(
+            result.backupPath
+              ? `Restored "${worldLabel}" on this device.\n\nYour previous copy was saved to:\n${result.backupPath}`
+              : `Restored "${worldLabel}" on this device.`
+          );
+        } catch (err: unknown) {
+          await showLauncherAlert(`Could not restore "${worldLabel}": ${worldSyncErrorText(err)}`);
+        }
+      };
+
+      const restoreBtn = document.createElement("button");
+      restoreBtn.className = "btn btnPrimary";
+      restoreBtn.textContent = "Use everywhere";
+      restoreBtn.title = "Make this the cloud copy that all your devices sync.";
+      restoreBtn.onclick = async () => {
+        const ok = await showLauncherConfirm(
+          `Make the version from ${when.toLocaleString()} the cloud copy of "${worldLabel}"?\n\n` +
+            `Your other devices will download it the next time they sync this world. ` +
+            `The current cloud copy is kept as a version, so you can switch back.`
+        );
+        if (!ok) return;
+        close();
+        try {
+          const result = await backend.cloudWorldSyncRestoreVersion(String(item.id || ""), version.id);
+          cloudWorldSyncState.summary = result.summary;
+          await refreshCloudWorldSyncState();
+          if (selectedInstanceId === String(inst?.id || "") && selectedInstanceTab === "worlds") {
+            await renderInstanceWorldsPage(inst);
+          }
+          await showLauncherAlert(result.message);
+        } catch (err: unknown) {
+          await showLauncherAlert(`Could not restore "${worldLabel}": ${worldSyncErrorText(err)}`);
+        }
+      };
+
+      const actions = document.createElement("div");
+      actions.className = "row";
+      actions.style.gap = "8px";
+      actions.append(downloadBtn, restoreBtn);
+      row.append(label, actions);
+      list.appendChild(row);
+    }
+
+    const footer = document.createElement("div");
+    footer.className = "row launcherDialogActions";
+    const closeBtn = document.createElement("button");
+    closeBtn.className = "btn";
+    closeBtn.textContent = "Close";
+    closeBtn.onclick = close;
+    footer.appendChild(closeBtn);
+
+    panel.append(heading, intro, list, footer);
+    backdrop.appendChild(panel);
+    backdrop.addEventListener("click", (ev) => {
+      if (ev.target === backdrop) close();
+    });
+    document.addEventListener("keydown", onKeyDown);
+    document.body.appendChild(backdrop);
+    window.requestAnimationFrame(() => backdrop.classList.add("open"));
+    closeBtn.focus();
+  });
+}
+
 async function downloadCloudSyncedWorld(item: CloudWorldSyncItemUi, inst: any, overwriteExisting: boolean) {
   const worldLabel = item.worldName || item.worldId || "World";
   let result: any;
@@ -10237,6 +10381,17 @@ async function renderInstanceWorldsPage(inst: any) {
       });
     actions.appendChild(syncBtn);
     if (cloudItem) {
+      const versionsBtn = document.createElement("button");
+      versionsBtn.className = "btn";
+      versionsBtn.textContent = "Versions";
+      versionsBtn.title = "Earlier cloud uploads of this world";
+      versionsBtn.disabled = isRemovingSync;
+      versionsBtn.onclick = () =>
+        void guarded(async () => {
+          await showWorldVersionsDialog(cloudItem, inst);
+        });
+      actions.appendChild(versionsBtn);
+
       const removeBtn = document.createElement("button");
       removeBtn.className = "btn btnDanger";
       removeBtn.textContent = isRemovingSync ? "Removing..." : "Remove sync";

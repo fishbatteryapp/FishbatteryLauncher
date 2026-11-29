@@ -1,8 +1,11 @@
 import { invoke } from "@tauri-apps/api/core";
 import { cloudSyncGetState, cloudSyncSyncNow } from "@/api/cloudSync";
 import {
+  cloudWorldSyncDownloadVersion,
   cloudWorldSyncDownloadWorld,
   cloudWorldSyncGetState,
+  cloudWorldSyncListVersions,
+  cloudWorldSyncRestoreVersion,
   cloudWorldSyncRemoveWorld,
   cloudWorldSyncUploadWorld
 } from "@/api/cloudWorlds";
@@ -60,6 +63,15 @@ const explicitApiMethods: Record<string, (...args: any[]) => Promise<unknown>> =
     worldId: string;
     overwriteExisting?: boolean;
   }) => cloudWorldSyncDownloadWorld(payload),
+  cloudWorldSyncListVersions: (syncWorldId: string) => cloudWorldSyncListVersions(syncWorldId),
+  cloudWorldSyncDownloadVersion: (payload: {
+    syncWorldId: string;
+    versionId: string;
+    instanceId: string;
+    worldId: string;
+  }) => cloudWorldSyncDownloadVersion(payload),
+  cloudWorldSyncRestoreVersion: (syncWorldId: string, versionId: string) =>
+    cloudWorldSyncRestoreVersion(syncWorldId, versionId),
   profileGetSummary: () => profileGetSummary(),
   profileGetVisibility: () => profileGetVisibility(),
   profileSetVisibility: (publicEnabled: boolean) => profileSetVisibility(publicEnabled),

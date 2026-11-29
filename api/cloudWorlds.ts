@@ -13,6 +13,8 @@ type CloudWorldSyncSummary = {
   uploadsBlocked: boolean;
   uploadsBlockedReason: string | null;
   upsellCopy: string;
+  previousVersionsPerWorld: number;
+  versionsStorageBytes: number;
 };
 
 export type CloudSyncedWorldItem = {
@@ -49,7 +51,9 @@ function normalizeSummary(raw: any): CloudWorldSyncSummary {
     perWorldSizeLimitBytes: Number(raw?.perWorldSizeLimitBytes || 0),
     uploadsBlocked: !!raw?.uploadsBlocked,
     uploadsBlockedReason: raw?.uploadsBlockedReason ? String(raw.uploadsBlockedReason) : null,
-    upsellCopy: raw?.upsellCopy ? String(raw.upsellCopy) : ""
+    upsellCopy: raw?.upsellCopy ? String(raw.upsellCopy) : "",
+    previousVersionsPerWorld: Number(raw?.previousVersionsPerWorld || 0),
+    versionsStorageBytes: Number(raw?.versionsStorageBytes || 0)
   };
 }
 
@@ -168,5 +172,75 @@ export async function cloudWorldSyncDownloadWorld(input: {
     downloadedBytes: Number(result?.downloadedBytes || 0),
     // Set when an existing local world was replaced; the old copy was moved here.
     backupPath: result?.backupPath ? String(result.backupPath) : null
+  };
+}
+
+// ---------------- Version history (Premium) ----------------
+
+export type CloudWorldVersion = {
+  id: string;
+  uploadedAt: number;
+  compressedSizeBytes: number;
+  worldName: string;
+};
+
+export async function cloudWorldSyncListVersions(syncWorldId: string): Promise<{
+  previousVersionsPerWorld: number;
+  versions: CloudWorldVersion[];
+}> {
+  const payload = (await requestLauncherAccountAuthed(
+    `${PATH_SYNC_WORLDS}/${encodeURIComponent(syncWorldId)}/versions`,
+    { method: "GET" }
+  )) as any;
+  return {
+    previousVersionsPerWorld: Number(payload?.previousVersionsPerWorld || 0),
+    versions: Array.isArray(payload?.versions)
+      ? payload.versions.map((v: any) => ({
+          id: String(v?.id || ""),
+          uploadedAt: Number(v?.uploadedAt || 0),
+          compressedSizeBytes: Number(v?.compressedSizeBytes || 0),
+          worldName: String(v?.worldName || "World")
+        }))
+      : []
+  };
+}
+
+// Downloads a previous version onto this device. The local copy it replaces is moved to a
+// backup folder by the backend (see world_sync_download_and_extract), never deleted.
+export async function cloudWorldSyncDownloadVersion(input: {
+  syncWorldId: string;
+  versionId: string;
+  instanceId: string;
+  worldId: string;
+}): Promise<{ downloadedBytes: number; backupPath: string | null }> {
+  const payload = (await requestLauncherAccountAuthed(
+    `${PATH_SYNC_WORLDS}/${encodeURIComponent(input.syncWorldId)}/versions/${encodeURIComponent(input.versionId)}/download`,
+    { method: "GET" }
+  )) as any;
+  const result = (await invoke("world_sync_download_and_extract", {
+    instanceId: input.instanceId,
+    worldId: input.worldId,
+    downloadUrl: String(payload?.downloadUrl || ""),
+    overwriteExisting: true
+  })) as any;
+  return {
+    downloadedBytes: Number(result?.downloadedBytes || 0),
+    backupPath: result?.backupPath ? String(result.backupPath) : null
+  };
+}
+
+// Makes a previous version the cloud copy that every device syncs. Reversible: the copy it
+// replaces becomes a version itself.
+export async function cloudWorldSyncRestoreVersion(syncWorldId: string, versionId: string): Promise<{
+  message: string;
+  summary: CloudWorldSyncSummary;
+}> {
+  const payload = (await requestLauncherAccountAuthed(
+    `${PATH_SYNC_WORLDS}/${encodeURIComponent(syncWorldId)}/versions/${encodeURIComponent(versionId)}/restore`,
+    { method: "POST", body: {} }
+  )) as any;
+  return {
+    message: String(payload?.message || "Version restored."),
+    summary: normalizeSummary(payload?.summary || {})
   };
 }

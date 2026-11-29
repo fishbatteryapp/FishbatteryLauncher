@@ -4897,3 +4897,29 @@ select optgroup {
   }
 }
 
+
+/* Cloud world version history dialog */
+.worldVersionsDialog{
+  width: min(620px, calc(100vw - 32px));
+}
+.worldVersionsList{
+  display: grid;
+  gap: 8px;
+  max-height: 50vh;
+  overflow-y: auto;
+  margin: 4px 0 12px;
+}
+.worldVersionRow{
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  border: 1px solid var(--border, rgba(255,255,255,0.12));
+  border-radius: 10px;
+}
+.worldVersionLabel{
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
