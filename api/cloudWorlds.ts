@@ -153,7 +153,7 @@ export async function cloudWorldSyncDownloadWorld(input: {
   instanceId: string;
   worldId: string;
   overwriteExisting?: boolean;
-}): Promise<{ downloadedBytes: number }> {
+}): Promise<{ downloadedBytes: number; backupPath: string | null }> {
   const payload = (await requestLauncherAccountAuthed(
     `${PATH_SYNC_WORLDS}/${encodeURIComponent(input.syncWorldId)}/download`,
     { method: "GET" }
@@ -165,6 +165,8 @@ export async function cloudWorldSyncDownloadWorld(input: {
     overwriteExisting: !!input.overwriteExisting
   })) as any;
   return {
-    downloadedBytes: Number(result?.downloadedBytes || 0)
+    downloadedBytes: Number(result?.downloadedBytes || 0),
+    // Set when an existing local world was replaced; the old copy was moved here.
+    backupPath: result?.backupPath ? String(result.backupPath) : null
   };
 }

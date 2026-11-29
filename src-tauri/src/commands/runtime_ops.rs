@@ -1156,6 +1156,207 @@ fn world_sync_temp_root() -> AppResult<PathBuf> {
     Ok(dir)
 }
 
+// ---------------- Cloud world sync: safe file handling ----------------
+//
+// Downloads never touch the existing world until the new copy is fully downloaded,
+// extracted and checked. Replacing a world moves the old copy into a backup folder
+// instead of deleting it. Uploads and downloads are refused while the instance is
+// running, because Minecraft keeps writing to the world while it is open.
+
+const WORLD_SYNC_BACKUPS_PER_WORLD: usize = 3;
+const WORLD_SYNC_SKIPPED_FILES: &[&str] = &["session.lock"];
+
+// Deletes a file or folder when dropped unless disarmed. Used so every error path
+// cleans up temporary downloads and half-extracted folders.
+struct CleanupGuard {
+    path: Option<PathBuf>,
+}
+
+impl CleanupGuard {
+    fn new(path: PathBuf) -> Self {
+        Self { path: Some(path) }
+    }
+    fn disarm(&mut self) {
+        self.path = None;
+    }
+}
+
+impl Drop for CleanupGuard {
+    fn drop(&mut self) {
+        if let Some(path) = self.path.take() {
+            if path.is_dir() {
+                let _ = fs::remove_dir_all(&path);
+            } else if path.exists() {
+                let _ = fs::remove_file(&path);
+            }
+        }
+    }
+}
+
+fn instance_is_running(app: &tauri::AppHandle, instance_id: &str) -> bool {
+    let state = app.state::<crate::state::AppState>();
+    let running = state
+        .launch_processes
+        .lock()
+        .map(|launches| launches.contains_key(instance_id))
+        .unwrap_or(false);
+    running
+}
+
+// Accepts only an existing .zip file inside the world-sync temp folder.
+// The renderer passes these paths back to us, so never trust them blindly.
+fn resolve_world_sync_temp_file(raw: &str, temp_root: &Path) -> AppResult<PathBuf> {
+    let candidate = PathBuf::from(raw.trim());
+    let root = fs::canonicalize(temp_root).map_err(into_error)?;
+    let resolved = fs::canonicalize(&candidate)
+        .map_err(|_| "worldSync: temporary file not found".to_string())?;
+    if !resolved.starts_with(&root) || resolved == root {
+        return Err("worldSync: refusing to touch a file outside the world sync temp folder".to_string());
+    }
+    if !resolved.is_file() {
+        return Err("worldSync: temporary file not found".to_string());
+    }
+    let is_zip = resolved
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .map(|ext| ext.eq_ignore_ascii_case("zip"))
+        .unwrap_or(false);
+    if !is_zip {
+        return Err("worldSync: unexpected temporary file type".to_string());
+    }
+    Ok(resolved)
+}
+
+fn require_https_url(raw: &str, label: &str) -> AppResult<String> {
+    let parsed = url::Url::parse(raw.trim()).map_err(|_| format!("{label}: invalid URL"))?;
+    if parsed.scheme() != "https" || parsed.host_str().unwrap_or("").is_empty() {
+        return Err(format!("{label}: only https URLs are allowed"));
+    }
+    Ok(parsed.to_string())
+}
+
+// Zips a world folder for upload, skipping Minecraft's lock file.
+fn write_world_sync_archive(world_dir: &Path, archive_path: &Path) -> AppResult<()> {
+    let mut files = Vec::new();
+    collect_files_recursive(world_dir, world_dir, &mut files)?;
+    let mut zip = ZipWriter::new(fs::File::create(archive_path).map_err(into_error)?);
+    let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+    let mut written = 0usize;
+    for path in files {
+        let rel = path
+            .strip_prefix(world_dir)
+            .map_err(into_error)?
+            .to_string_lossy()
+            .replace('\\', "/");
+        if !is_safe_relative_archive_path(&rel) {
+            continue;
+        }
+        if WORLD_SYNC_SKIPPED_FILES.iter().any(|skip| rel.eq_ignore_ascii_case(skip)) {
+            continue;
+        }
+        zip.start_file(rel, opts).map_err(into_error)?;
+        let mut input = fs::File::open(&path).map_err(into_error)?;
+        std::io::copy(&mut input, &mut zip).map_err(into_error)?;
+        written += 1;
+    }
+    zip.finish().map_err(into_error)?;
+    if written == 0 {
+        return Err("instanceWorldSyncPrepareArchive: world folder is empty".to_string());
+    }
+    Ok(())
+}
+
+// Keeps only the newest `keep` backups of one world.
+fn prune_world_backups(backups_dir: &Path, world_folder: &str, keep: usize) {
+    let prefix = format!("{world_folder}-");
+    let mut found: Vec<(String, PathBuf)> = match fs::read_dir(backups_dir) {
+        Ok(entries) => entries
+            .filter_map(|e| e.ok())
+            .filter_map(|e| {
+                let name = e.file_name().to_string_lossy().to_string();
+                let suffix = name.strip_prefix(&prefix)?;
+                // Backup names end in a millisecond timestamp; ignore anything else.
+                if suffix.is_empty() || !suffix.chars().all(|c| c.is_ascii_digit()) {
+                    return None;
+                }
+                Some((name, e.path()))
+            })
+            .collect(),
+        Err(_) => return,
+    };
+    // Newest first (timestamps are fixed-width enough for this era; compare numerically).
+    found.sort_by_key(|(name, _)| {
+        std::cmp::Reverse(name[prefix.len()..].parse::<u128>().unwrap_or(0))
+    });
+    for (_, path) in found.into_iter().skip(keep) {
+        let _ = fs::remove_dir_all(path);
+    }
+}
+
+// Installs a downloaded world archive into `saves/<world_folder>`.
+//
+// 1. Extract into a staging folder next to `saves` (same disk, so the final move is a rename).
+// 2. Check the result looks like a Minecraft world (has level.dat).
+// 3. If a world with that name exists and `overwrite` is set, move it to
+//    `<work_dir>/backups/<world>-<timestamp>` (never deleted here), else fail.
+// 4. Move the staged world into place; if that fails, put the old world back.
+//
+// The existing world is untouched unless every earlier step succeeded.
+// Returns the backup folder, if one was made.
+fn install_world_sync_archive(
+    archive_path: &Path,
+    saves_dir: &Path,
+    work_dir: &Path,
+    world_folder: &str,
+    overwrite: bool,
+) -> AppResult<Option<PathBuf>> {
+    let target_dir = saves_dir.join(world_folder);
+    if target_dir.exists() && !overwrite {
+        return Err("worldSyncDownloadAndExtract: local world already exists".to_string());
+    }
+
+    let staging_root = work_dir.join("staging");
+    fs::create_dir_all(&staging_root).map_err(into_error)?;
+    fs::create_dir_all(saves_dir).map_err(into_error)?;
+    let staging_dir = staging_root.join(format!("{world_folder}-{}", now_ms()));
+    let mut staging_guard = CleanupGuard::new(staging_dir.clone());
+    extract_world_sync_archive(archive_path, &staging_dir).map_err(|err| {
+        format!("worldSyncDownloadAndExtract: the downloaded world could not be unpacked ({err}). Your local world was not changed.")
+    })?;
+    if !staging_dir.join("level.dat").is_file() {
+        return Err(
+            "worldSyncDownloadAndExtract: the downloaded world is missing level.dat. Your local world was not changed."
+                .to_string(),
+        );
+    }
+
+    let mut backup_dir: Option<PathBuf> = None;
+    if target_dir.exists() {
+        let backups_dir = work_dir.join("backups");
+        fs::create_dir_all(&backups_dir).map_err(into_error)?;
+        let backup = backups_dir.join(format!("{world_folder}-{}", now_ms()));
+        fs::rename(&target_dir, &backup).map_err(|err| {
+            format!("worldSyncDownloadAndExtract: could not move the existing world aside ({err}). Nothing was changed.")
+        })?;
+        backup_dir = Some(backup);
+    }
+
+    if let Err(err) = fs::rename(&staging_dir, &target_dir) {
+        if let Some(backup) = &backup_dir {
+            let _ = fs::rename(backup, &target_dir);
+        }
+        return Err(format!(
+            "worldSyncDownloadAndExtract: could not move the downloaded world into place ({err}). Your local world was restored."
+        ));
+    }
+    staging_guard.disarm();
+
+    if backup_dir.is_some() {
+        prune_world_backups(&work_dir.join("backups"), world_folder, WORLD_SYNC_BACKUPS_PER_WORLD);
+    }
+    Ok(backup_dir)
+}
+
 fn extract_world_sync_archive(archive_path: &Path, target_dir: &Path) -> AppResult<()> {
     let mut archive =
         ZipArchive::new(fs::File::open(archive_path).map_err(into_error)?).map_err(into_error)?;
@@ -1739,15 +1940,15 @@ pub fn instance_world_sync_prepare_archive(
     if world_folder.trim().is_empty() {
         return Err("instanceWorldSyncPrepareArchive: invalid world id".to_string());
     }
+    if instance_is_running(&app, &safe_id) {
+        return Err(
+            "instanceWorldSyncPrepareArchive: close Minecraft for this instance before syncing its worlds"
+                .to_string(),
+        );
+    }
     let world_dir = instance_dir(&app, &safe_id)?.join("saves").join(&world_folder);
     if !world_dir.exists() || !world_dir.is_dir() {
         return Err("instanceWorldSyncPrepareArchive: world folder not found".to_string());
-    }
-
-    let mut files = Vec::new();
-    collect_files_recursive(&world_dir, &world_dir, &mut files)?;
-    if files.is_empty() {
-        return Err("instanceWorldSyncPrepareArchive: world folder is empty".to_string());
     }
 
     let temp_root = world_sync_temp_root()?;
@@ -1757,25 +1958,10 @@ pub fn instance_world_sync_prepare_archive(
         sanitize_file_name(&world_folder),
         now_ms()
     ));
-    let mut zip = ZipWriter::new(fs::File::create(&archive_path).map_err(into_error)?);
-    let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
-
-    for path in files {
-        let rel = path
-            .strip_prefix(&world_dir)
-            .map_err(into_error)?
-            .to_string_lossy()
-            .replace('\\', "/");
-        if !is_safe_relative_archive_path(&rel) {
-            continue;
-        }
-        zip.start_file(rel, opts).map_err(into_error)?;
-        let mut input = fs::File::open(&path).map_err(into_error)?;
-        std::io::copy(&mut input, &mut zip).map_err(into_error)?;
-    }
-    zip.finish().map_err(into_error)?;
-
+    let mut archive_guard = CleanupGuard::new(archive_path.clone());
+    write_world_sync_archive(&world_dir, &archive_path)?;
     let archive_meta = fs::metadata(&archive_path).map_err(into_error)?;
+    archive_guard.disarm();
     Ok(json!({
       "instanceId": safe_id,
       "worldId": world_folder,
@@ -1791,17 +1977,15 @@ pub async fn world_sync_upload_archive(
     upload_url: String,
     content_type: Option<String>,
 ) -> AppResult<Value> {
-    let path = PathBuf::from(file_path.trim());
-    if !path.exists() || !path.is_file() {
-        return Err("worldSyncUploadArchive: archive file not found".to_string());
-    }
+    let path = resolve_world_sync_temp_file(&file_path, &world_sync_temp_root()?)?;
+    let upload_url = require_https_url(&upload_url, "worldSyncUploadArchive")?;
     let file = TokioFile::open(&path).await.map_err(into_error)?;
     let size = file.metadata().await.map_err(into_error)?.len();
     let stream = ReaderStream::new(file);
     let body = reqwest::Body::wrap(StreamBody::new(stream.map_ok(Frame::data)));
     let client = reqwest::Client::new();
     let response = client
-        .put(upload_url.trim())
+        .put(upload_url)
         .header(
             reqwest::header::CONTENT_TYPE,
             content_type.unwrap_or_else(|| "application/zip".to_string()),
@@ -1833,10 +2017,12 @@ pub async fn world_sync_upload_archive(
 
 #[command]
 pub fn world_sync_remove_temp_file(file_path: String) -> AppResult<Value> {
-    let path = PathBuf::from(file_path.trim());
-    if path.exists() && path.is_file() {
-        fs::remove_file(&path).map_err(into_error)?;
+    // Missing files are fine (already cleaned up); anything outside the temp folder is refused.
+    if !PathBuf::from(file_path.trim()).exists() {
+        return Ok(json!({ "ok": true }));
     }
+    let path = resolve_world_sync_temp_file(&file_path, &world_sync_temp_root()?)?;
+    fs::remove_file(&path).map_err(into_error)?;
     Ok(json!({ "ok": true }))
 }
 
@@ -1850,17 +2036,21 @@ pub async fn world_sync_download_and_extract(
 ) -> AppResult<Value> {
     let safe_id = validate_id(&instance_id)?;
     let world_folder = safe_basename(&world_id);
-    if world_folder.trim().is_empty() {
+    if world_folder.trim().is_empty() || world_folder.starts_with('.') {
         return Err("worldSyncDownloadAndExtract: invalid world id".to_string());
     }
-    let saves_dir = instance_dir(&app, &safe_id)?.join("saves");
-    fs::create_dir_all(&saves_dir).map_err(into_error)?;
-    let target_dir = saves_dir.join(&world_folder);
-    if target_dir.exists() {
-        if !overwrite_existing {
-            return Err("worldSyncDownloadAndExtract: local world already exists".to_string());
-        }
-        fs::remove_dir_all(&target_dir).map_err(into_error)?;
+    if instance_is_running(&app, &safe_id) {
+        return Err(
+            "worldSyncDownloadAndExtract: close Minecraft for this instance before downloading a world"
+                .to_string(),
+        );
+    }
+    let download_url = require_https_url(&download_url, "worldSyncDownloadAndExtract")?;
+    let inst_dir = instance_dir(&app, &safe_id)?;
+    let saves_dir = inst_dir.join("saves");
+    // Fail before downloading anything if we would refuse to install it anyway.
+    if saves_dir.join(&world_folder).exists() && !overwrite_existing {
+        return Err("worldSyncDownloadAndExtract: local world already exists".to_string());
     }
 
     let temp_root = world_sync_temp_root()?;
@@ -1870,9 +2060,10 @@ pub async fn world_sync_download_and_extract(
         sanitize_file_name(&world_folder),
         now_ms()
     ));
+    let _archive_guard = CleanupGuard::new(archive_path.clone());
     let client = reqwest::Client::new();
     let mut response = client
-        .get(download_url.trim())
+        .get(download_url)
         .send()
         .await
         .map_err(into_error)?
@@ -1891,14 +2082,24 @@ pub async fn world_sync_download_and_extract(
         .map_err(into_error)?;
     drop(out);
 
-    extract_world_sync_archive(&archive_path, &target_dir)?;
-    fs::remove_file(&archive_path).map_err(into_error)?;
+    // Staging and backups live inside the instance folder (same disk as saves/),
+    // so moving worlds around is a rename rather than a copy.
+    let work_dir = inst_dir.join(".fishbattery").join("world-sync");
+    let backup = install_world_sync_archive(
+        &archive_path,
+        &saves_dir,
+        &work_dir,
+        &world_folder,
+        overwrite_existing,
+    )?;
+    let target_dir = saves_dir.join(&world_folder);
     Ok(json!({
       "ok": true,
       "instanceId": safe_id,
       "worldId": world_folder,
       "path": target_dir.to_string_lossy().to_string(),
-      "downloadedBytes": downloaded_bytes
+      "downloadedBytes": downloaded_bytes,
+      "backupPath": backup.map(|p| p.to_string_lossy().to_string())
     }))
 }
 
@@ -10126,4 +10327,202 @@ pub async fn modrinth_packs_apply_to_instance(
         "versionNumber": version.version_number
       }
     }))
+}
+
+#[cfg(test)]
+mod world_sync_tests {
+    use super::*;
+
+    fn scratch_dir(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir()
+            .join("fishbattery-world-sync-tests")
+            .join(format!("{name}-{}-{}", std::process::id(), now_ms()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn make_zip(path: &Path, entries: &[(&str, &[u8])]) {
+        let mut zip = ZipWriter::new(fs::File::create(path).unwrap());
+        let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+        for (name, data) in entries {
+            zip.start_file(*name, opts).unwrap();
+            zip.write_all(data).unwrap();
+        }
+        zip.finish().unwrap();
+    }
+
+    fn make_world(dir: &Path, marker: &str) {
+        fs::create_dir_all(dir.join("region")).unwrap();
+        fs::write(dir.join("level.dat"), marker).unwrap();
+        fs::write(dir.join("region").join("r.0.0.mca"), format!("{marker}-region")).unwrap();
+    }
+
+    fn read(path: &Path) -> String {
+        fs::read_to_string(path).unwrap()
+    }
+
+    fn staging_is_empty(work: &Path) -> bool {
+        match fs::read_dir(work.join("staging")) {
+            Ok(mut entries) => entries.next().is_none(),
+            Err(_) => true,
+        }
+    }
+
+    #[test]
+    fn installs_new_world_without_backup() {
+        let root = scratch_dir("new");
+        let (saves, work) = (root.join("saves"), root.join("work"));
+        let archive = root.join("w.zip");
+        make_zip(&archive, &[("level.dat", b"cloud"), ("region/r.0.0.mca", b"cloud-region")]);
+        let backup = install_world_sync_archive(&archive, &saves, &work, "World", false).unwrap();
+        assert!(backup.is_none());
+        assert_eq!(read(&saves.join("World/level.dat")), "cloud");
+        assert_eq!(read(&saves.join("World/region/r.0.0.mca")), "cloud-region");
+        assert!(staging_is_empty(&work));
+    }
+
+    #[test]
+    fn corrupt_download_leaves_existing_world_untouched() {
+        let root = scratch_dir("corrupt");
+        let (saves, work) = (root.join("saves"), root.join("work"));
+        make_world(&saves.join("World"), "local");
+        let archive = root.join("w.zip");
+        fs::write(&archive, b"this is not a zip, e.g. a truncated download").unwrap();
+        let err = install_world_sync_archive(&archive, &saves, &work, "World", true).unwrap_err();
+        assert!(err.contains("not changed"), "{err}");
+        assert_eq!(read(&saves.join("World/level.dat")), "local");
+        assert_eq!(read(&saves.join("World/region/r.0.0.mca")), "local-region");
+        assert!(staging_is_empty(&work));
+        assert!(!work.join("backups").exists());
+    }
+
+    #[test]
+    fn archive_without_level_dat_is_rejected() {
+        let root = scratch_dir("nolevel");
+        let (saves, work) = (root.join("saves"), root.join("work"));
+        make_world(&saves.join("World"), "local");
+        let archive = root.join("w.zip");
+        make_zip(&archive, &[("region/r.0.0.mca", b"partial")]);
+        let err = install_world_sync_archive(&archive, &saves, &work, "World", true).unwrap_err();
+        assert!(err.contains("level.dat"), "{err}");
+        assert_eq!(read(&saves.join("World/level.dat")), "local");
+        assert!(staging_is_empty(&work));
+    }
+
+    #[test]
+    fn overwrite_moves_old_world_to_backup() {
+        let root = scratch_dir("overwrite");
+        let (saves, work) = (root.join("saves"), root.join("work"));
+        make_world(&saves.join("World"), "local");
+        let archive = root.join("w.zip");
+        make_zip(&archive, &[("level.dat", b"cloud")]);
+        let backup = install_world_sync_archive(&archive, &saves, &work, "World", true)
+            .unwrap()
+            .expect("backup path");
+        assert_eq!(read(&saves.join("World/level.dat")), "cloud");
+        assert!(!saves.join("World/region").exists(), "old files must not leak into the new world");
+        assert_eq!(read(&backup.join("level.dat")), "local");
+        assert_eq!(read(&backup.join("region/r.0.0.mca")), "local-region");
+        assert!(backup.starts_with(work.join("backups")));
+    }
+
+    #[test]
+    fn existing_world_without_overwrite_is_refused() {
+        let root = scratch_dir("noover");
+        let (saves, work) = (root.join("saves"), root.join("work"));
+        make_world(&saves.join("World"), "local");
+        let archive = root.join("w.zip");
+        make_zip(&archive, &[("level.dat", b"cloud")]);
+        let err = install_world_sync_archive(&archive, &saves, &work, "World", false).unwrap_err();
+        assert!(err.contains("already exists"), "{err}");
+        assert_eq!(read(&saves.join("World/level.dat")), "local");
+    }
+
+    #[test]
+    fn keeps_only_the_newest_backups() {
+        let root = scratch_dir("prune");
+        let (saves, work) = (root.join("saves"), root.join("work"));
+        make_world(&saves.join("World"), "v0");
+        // An unrelated world's backup must survive pruning.
+        fs::create_dir_all(work.join("backups").join("Other-1")).unwrap();
+        for i in 1..=5 {
+            let archive = root.join(format!("w{i}.zip"));
+            make_zip(&archive, &[("level.dat", format!("v{i}").as_bytes())]);
+            install_world_sync_archive(&archive, &saves, &work, "World", true).unwrap();
+            std::thread::sleep(Duration::from_millis(3));
+        }
+        let mut kept: Vec<String> = fs::read_dir(work.join("backups"))
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .filter(|p| p.file_name().unwrap().to_string_lossy().starts_with("World-"))
+            .map(|p| read(&p.join("level.dat")))
+            .collect();
+        kept.sort();
+        assert_eq!(kept, vec!["v2", "v3", "v4"]);
+        assert!(work.join("backups").join("Other-1").exists());
+        assert_eq!(read(&saves.join("World/level.dat")), "v5");
+    }
+
+    #[test]
+    fn archive_entries_cannot_escape_the_world_folder() {
+        let root = scratch_dir("zipslip");
+        let (saves, work) = (root.join("saves"), root.join("work"));
+        let archive = root.join("w.zip");
+        make_zip(&archive, &[("level.dat", b"cloud"), ("../../escaped.txt", b"bad")]);
+        install_world_sync_archive(&archive, &saves, &work, "World", false).unwrap();
+        assert!(!root.join("escaped.txt").exists());
+        assert!(!saves.join("escaped.txt").exists());
+        assert!(!work.join("escaped.txt").exists());
+    }
+
+    #[test]
+    fn upload_archive_skips_session_lock() {
+        let root = scratch_dir("upload");
+        let world = root.join("World");
+        make_world(&world, "local");
+        fs::write(world.join("session.lock"), b"locked").unwrap();
+        let archive = root.join("up.zip");
+        write_world_sync_archive(&world, &archive).unwrap();
+        let mut zip = ZipArchive::new(fs::File::open(&archive).unwrap()).unwrap();
+        let names: BTreeSet<String> = (0..zip.len()).map(|i| zip.by_index(i).unwrap().name().to_string()).collect();
+        assert!(names.contains("level.dat"));
+        assert!(names.contains("region/r.0.0.mca"));
+        assert!(!names.contains("session.lock"));
+    }
+
+    #[test]
+    fn temp_file_paths_are_confined_to_the_temp_folder() {
+        let root = scratch_dir("confine");
+        let temp_root = root.join("world-sync");
+        fs::create_dir_all(&temp_root).unwrap();
+        let inside = temp_root.join("a.zip");
+        fs::write(&inside, b"zip").unwrap();
+        let outside = root.join("precious.zip");
+        fs::write(&outside, b"keep me").unwrap();
+        let not_zip = temp_root.join("notes.txt");
+        fs::write(&not_zip, b"txt").unwrap();
+
+        assert!(resolve_world_sync_temp_file(inside.to_str().unwrap(), &temp_root).is_ok());
+        assert!(resolve_world_sync_temp_file(outside.to_str().unwrap(), &temp_root).is_err());
+        let traversal = temp_root.join("..").join("precious.zip");
+        assert!(resolve_world_sync_temp_file(traversal.to_str().unwrap(), &temp_root).is_err());
+        assert!(resolve_world_sync_temp_file(not_zip.to_str().unwrap(), &temp_root).is_err());
+        assert!(resolve_world_sync_temp_file(temp_root.to_str().unwrap(), &temp_root).is_err());
+        #[cfg(unix)]
+        {
+            let link = temp_root.join("link.zip");
+            std::os::unix::fs::symlink(&outside, &link).unwrap();
+            assert!(resolve_world_sync_temp_file(link.to_str().unwrap(), &temp_root).is_err());
+        }
+        assert_eq!(read(&outside), "keep me");
+    }
+
+    #[test]
+    fn only_https_urls_are_accepted() {
+        assert!(require_https_url("https://bucket.r2.example/x?sig=1", "t").is_ok());
+        assert!(require_https_url("http://bucket.r2.example/x", "t").is_err());
+        assert!(require_https_url("file:///etc/passwd", "t").is_err());
+        assert!(require_https_url("not a url", "t").is_err());
+    }
 }
