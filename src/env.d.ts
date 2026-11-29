@@ -1203,31 +1203,6 @@ declare global {
         profile: "conservative" | "balanced" | "aggressive"
       ) => Promise<any>;
       optimizerRestore: (instanceId: string) => Promise<boolean>;
-      benchmarkRun: (
-        instanceId: string,
-        profile?: "conservative" | "balanced" | "aggressive"
-      ) => Promise<{
-        id: string;
-        createdAt: string;
-        profile: string;
-        avgFps: number;
-        low1Fps: number;
-        maxMemoryMb: number;
-        durationMs: number;
-        note: string;
-      }>;
-      benchmarkList: (instanceId: string) => Promise<
-        Array<{
-          id: string;
-          createdAt: string;
-          profile: string;
-          avgFps: number;
-          low1Fps: number;
-          maxMemoryMb: number;
-          durationMs: number;
-          note: string;
-        }>
-      >;
 
       onLaunchLog: (cb: (line: string) => void) => void;
       onUpdaterEvent: (cb: (evt: any) => void) => void;

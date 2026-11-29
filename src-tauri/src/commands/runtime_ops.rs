@@ -985,6 +985,26 @@ fn mods_dir_candidates(app: &tauri::AppHandle, instance_id: &str) -> AppResult<V
     ])
 }
 
+// Number of enabled mod jars per instance, for the profile summary. Read-only: unlike
+// resolve_instance_mods_dir it never creates folders.
+#[command]
+pub fn instances_mod_counts(app: tauri::AppHandle) -> AppResult<Value> {
+    let db = read_db(&app)?;
+    let mut out = serde_json::Map::new();
+    for inst in db.get("instances").and_then(|v| v.as_array()).cloned().unwrap_or_default() {
+        let Some(id) = inst.get("id").and_then(|v| v.as_str()) else { continue };
+        let Ok(candidates) = mods_dir_candidates(&app, id) else { continue };
+        let count = candidates
+            .iter()
+            .filter(|dir| dir.is_dir())
+            .map(|dir| count_matching_files(dir, "mods"))
+            .max()
+            .unwrap_or(0);
+        out.insert(id.to_string(), json!(count));
+    }
+    Ok(Value::Object(out))
+}
+
 fn resolve_instance_mods_dir(app: &tauri::AppHandle, instance_id: &str) -> AppResult<PathBuf> {
     let root = instance_dir(app, instance_id)?;
     let candidates = mods_dir_candidates(app, instance_id)?;

@@ -5,6 +5,7 @@ mod download;
 mod error;
 mod events;
 mod logs;
+mod playtime;
 mod state;
 
 use tauri::Manager;
@@ -93,6 +94,7 @@ fn main() {
       commands::playit::playit_update_tunnel,
       commands::playit::playit_delete_tunnel,
       commands::runtime_ops::instances_list,
+      commands::runtime_ops::instances_mod_counts,
       commands::runtime_ops::instances_sync_export,
       commands::runtime_ops::instances_sync_import,
       commands::runtime_ops::loader_pick_version,
@@ -170,8 +172,6 @@ fn main() {
       commands::maintenance::optimizer_preview,
       commands::maintenance::optimizer_apply,
       commands::maintenance::optimizer_restore,
-      commands::maintenance::benchmark_run,
-      commands::maintenance::benchmark_list,
       commands::maintenance::updater_get_state,
       commands::maintenance::updater_get_channel,
       commands::maintenance::updater_set_channel,
@@ -181,6 +181,7 @@ fn main() {
       commands::maintenance::diagnostics_export,
       commands::lifecycle::launch,
       commands::lifecycle::launch_is_running,
+      commands::lifecycle::playtime_get,
       commands::lifecycle::launch_stop,
       commands::lifecycle::launch_diagnose,
       commands::lifecycle::launch_apply_fix,

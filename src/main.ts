@@ -403,7 +403,6 @@ const instancePreset = $("instancePreset") as HTMLSelectElement;
 const optProfile = $("optProfile") as HTMLSelectElement;
 const btnOptimizeInstance = $("btnOptimizeInstance");
 const btnRestoreOptimization = $("btnRestoreOptimization");
-const btnRunBenchmark = $("btnRunBenchmark");
 const serverNameInput = $("serverNameInput") as HTMLInputElement;
 const serverAddressInput = $("serverAddressInput") as HTMLInputElement;
 const btnSaveServerEntry = $("btnSaveServerEntry");
@@ -832,6 +831,7 @@ let playitAutoTunnelDisableBusy = false;
 let cloudSyncIntervalId: number | null = null;
 let runningStatusPollId: number | null = null;
 let lastRunningSignature = "";
+let previouslyRunningInstanceIds = new Set<string>();
 let profileRenderToken = 0;
 let launcherSignInPromptShown = false;
 let preflightState: any = null;
@@ -6181,9 +6181,6 @@ function renderProfileImage(summary: Awaited<ReturnType<typeof backend.profileGe
     `Playtime: ${formatPlaytime(summary.totals.totalPlaytimeMs)}`,
     `Installed mods: ${summary.totals.installedMods}`,
     `Instances: ${summary.totals.instances}`,
-    summary.bestBenchmark
-      ? `Best benchmark: ${summary.bestBenchmark.avgFps} FPS (${summary.bestBenchmark.instanceName})`
-      : "Best benchmark: none",
     `Hardware (public): ${summary.hardwarePublic.cpuCores} cores, ${summary.hardwarePublic.ram} RAM`
   ];
 
@@ -7451,6 +7448,20 @@ function ensureRunningStatusPoll() {
       }
       const runningSnapshot = await getRunningSnapshot(allInstances);
       updateTopbarRunningPill(runningSnapshot.count);
+      const stoppedSinceLastPoll = [...previouslyRunningInstanceIds].some((id) => !runningSnapshot.byId.get(id));
+      previouslyRunningInstanceIds = new Set(
+        [...runningSnapshot.byId.entries()].filter(([, running]) => running).map(([id]) => id)
+      );
+      if (stoppedSinceLastPoll) {
+        // The backend saved playtime and last-played time when the game closed.
+        try {
+          state.instances = await backend.instancesList();
+          invalidateHomeData();
+          if (activeView === "library") await renderInstances();
+        } catch {
+          // Keep the old list; the next full refresh will pick it up.
+        }
+      }
       const nextSignature = buildRunningSignature(allInstances, runningSnapshot);
       if (nextSignature !== lastRunningSignature) {
         lastRunningSignature = nextSignature;
@@ -7852,30 +7863,6 @@ async function restoreActiveModalOptimization() {
   state.instances = await backend.instancesList();
   await renderInstances();
   appendLog("[optimizer] Restored optimization defaults.");
-}
-
-// Run active modal benchmark.
-async function runActiveModalBenchmark() {
-  const id = editInstanceId;
-  if (!id) {
-    alert("Select an instance first.");
-    return;
-  }
-  const profile = (optProfile.value || "balanced") as "conservative" | "balanced" | "aggressive";
-  const run = await backend.benchmarkRun(id, profile);
-  const all = await backend.benchmarkList(id);
-  const prev = all[1] ?? null;
-  const compare = prev
-    ? `\nCompared to previous: avgFPS ${run.avgFps - prev.avgFps >= 0 ? "+" : ""}${run.avgFps - prev.avgFps}`
-    : "";
-  alert(
-    `Benchmark estimate complete (${run.profile})\n` +
-      `Estimated Avg FPS: ${run.avgFps}\n` +
-      `Estimated 1% Low FPS: ${run.low1Fps}\n` +
-      `Estimated Max Memory: ${run.maxMemoryMb} MB\n` +
-      `Duration: ${run.durationMs} ms${compare}`
-  );
-  appendLog(`[benchmark] ${run.avgFps} avg / ${run.low1Fps} low1 / ${run.maxMemoryMb}MB max`);
 }
 
 // Render settings panels.
@@ -8773,12 +8760,6 @@ async function renderProfileSettingsPanel() {
       {
         title: "Hardware",
         value: `${summary.hardware.cpuCores} cores / ${summary.hardwarePublic.ram} RAM / GPU ${summary.hardwarePublic.gpu}`
-      },
-      {
-        title: "Benchmark",
-        value: summary.bestBenchmark
-          ? `${summary.bestBenchmark.avgFps} FPS best (${summary.bestBenchmark.instanceName})`
-          : "No benchmark runs yet"
       }
     ];
 
@@ -8867,14 +8848,7 @@ async function renderProfileSettingsPanel() {
           },
           activePreset: formatPresetLabel(summary.activeInstance?.presetId),
           hardware: summary.hardwarePublic,
-          benchmark: summary.bestBenchmark
-            ? {
-                avgFps: summary.bestBenchmark.avgFps,
-                low1Fps: summary.bestBenchmark.low1Fps,
-                profile: summary.bestBenchmark.profile,
-                instanceName: summary.bestBenchmark.instanceName
-              }
-            : null,
+          benchmark: null,
           setups: summary.setups.slice(0, 8).map((setup) => ({
             name: setup.name,
             version: setup.mcVersion,
@@ -8882,7 +8856,7 @@ async function renderProfileSettingsPanel() {
             installedMods: setup.installedMods,
             playtime: formatPlaytime(setup.playtimeMs),
             preset: formatPresetLabel(setup.presetId),
-            benchmarkFps: setup.latestBenchmark?.avgFps ?? null
+            benchmarkFps: null
           }))
         };
         let profileUrl = "";
@@ -8893,7 +8867,6 @@ async function renderProfileSettingsPanel() {
         const publicSnippet =
           `Fishbattery profile: ${formatPlaytime(summary.totals.totalPlaytimeMs)} playtime, ` +
           `${summary.totals.installedMods} installed mods, ` +
-          `${summary.bestBenchmark ? `${summary.bestBenchmark.avgFps} FPS best` : "no benchmark yet"}, ` +
           `${summary.hardwarePublic.cpuCores} cores / ${summary.hardwarePublic.ram} RAM.`;
         const payload = visibility.publicEnabled && profileUrl ? `${publicSnippet}\n${profileUrl}` : publicSnippet;
         await navigator.clipboard.writeText(payload);
@@ -8950,7 +8923,7 @@ async function renderProfileSettingsPanel() {
 
     const setupsHelp = document.createElement("div");
     setupsHelp.className = "setHelp";
-    setupsHelp.textContent = "Per-instance setup summary (mods, preset, playtime, latest benchmark).";
+    setupsHelp.textContent = "Per-instance setup summary (mods, preset, playtime).";
     settingsPanelProfile.appendChild(setupsHelp);
 
     const setupRows = summary.setups.slice(0, 12);
@@ -8974,8 +8947,7 @@ async function renderProfileSettingsPanel() {
         meta.className = "setHelp";
         meta.textContent =
           `${setup.installedMods} mods | ${formatPresetLabel(setup.presetId)} | ` +
-          `${formatPlaytime(setup.playtimeMs)} playtime` +
-          (setup.latestBenchmark ? ` | ${setup.latestBenchmark.avgFps} FPS` : " | no benchmark");
+          `${formatPlaytime(setup.playtimeMs)} playtime`;
         left.appendChild(label);
         left.appendChild(meta);
         row.appendChild(left);
@@ -10449,7 +10421,13 @@ async function renderInstancePage() {
     instanceBreadcrumbs.textContent = `Library / ${inst.name || "Instance"} / ${selectedInstanceTab[0].toUpperCase()}${selectedInstanceTab.slice(1)}`;
   }
   instanceHeroName.textContent = inst.name || "Instance";
-  instanceHeroSubline.textContent = `${humanizeLoader(getInstanceDisplayLoader(inst))} ${inst.mcVersion || "unknown"} • ${getInstanceSourceLabel(inst)}`;
+  const playedMs = Number(inst?.playtimeMs || 0);
+  const lastPlayed = Number(inst?.lastPlayedAt || 0);
+  const playedLabel =
+    playedMs > 0
+      ? ` • Played ${formatPlaytime(playedMs)}${lastPlayed ? `, last played ${formatRelativeTimestamp(lastPlayed).toLowerCase()}` : ""}`
+      : "";
+  instanceHeroSubline.textContent = `${humanizeLoader(getInstanceDisplayLoader(inst))} ${inst.mcVersion || "unknown"} • ${getInstanceSourceLabel(inst)}${playedLabel}`;
   instanceHeroBadges.innerHTML = "";
   for (const label of [getInstanceTypeLabel(inst), getInstanceSourceLabel(inst), inst?.syncEnabled === false ? "Local only" : "Cloud sync"]) {
     const badge = document.createElement("span");
@@ -12809,6 +12787,10 @@ async function renderAccounts() {
   ensureCloudSyncTimer();
 }
 // ---------------- Instances (card layout) ----------------
+function getInstanceRecentMs(inst: any): number {
+  return Math.max(Number(inst?.lastPlayedAt || 0), getInstanceCreatedMs(inst));
+}
+
 function filteredInstances() {
   const q = (searchInstances.value || "").trim().toLowerCase();
   const items = [...(state.instances?.instances ?? [])]
@@ -12826,8 +12808,9 @@ function filteredInstances() {
       const loaderCompare = humanizeLoader(getInstanceDisplayLoader(a)).localeCompare(humanizeLoader(getInstanceDisplayLoader(b)));
       if (loaderCompare !== 0) return loaderCompare;
     } else {
-      const createdCompare = getInstanceCreatedMs(b) - getInstanceCreatedMs(a);
-      if (createdCompare !== 0) return createdCompare;
+      // "Recent": most recently played first; never-played instances by creation time.
+      const recentCompare = getInstanceRecentMs(b) - getInstanceRecentMs(a);
+      if (recentCompare !== 0) return recentCompare;
     }
     return String(a?.name || "").localeCompare(String(b?.name || ""), undefined, { sensitivity: "base", numeric: true });
   });
@@ -15314,7 +15297,6 @@ btnCopyDiagnosisReport.onclick = () =>
 
 btnOptimizeInstance.onclick = () => guarded(async () => optimizeActiveModalInstance());
 btnRestoreOptimization.onclick = () => guarded(async () => restoreActiveModalOptimization());
-btnRunBenchmark.onclick = () => guarded(async () => runActiveModalBenchmark());
 btnSaveServerEntry.onclick = () =>
   guarded(async () => {
     if (!editInstanceId || modalMode !== "edit") {
