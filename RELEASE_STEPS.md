@@ -72,6 +72,27 @@ git push origin v0.4.0
 
 This triggers `.github/workflows/release.yml`.
 
+### Beta releases
+
+Tag a pre-release with `-beta.N` or `-rc.N` (and set the same version in `package.json`,
+`src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json`), for example:
+
+```powershell
+git tag v0.8.0-beta.1
+git push origin v0.8.0-beta.1
+```
+
+- The release is marked as a pre-release, so the stable update feed
+  (`releases/latest/download/latest.json`) and the website download page ignore it.
+- The `Publish to beta update channel` step uploads its `latest.json` to the fixed
+  `updater-beta` release (created automatically the first time, as a pre-release).
+  Launchers on the **Beta** channel read
+  `releases/download/updater-beta/latest.json`, falling back to the stable feed.
+- Stable releases are published to the beta feed too, but only when they are newer than what
+  the feed already points at, so beta users are never offered a downgrade.
+- Do not delete the `updater-beta` release; beta launchers would fall back to stable updates.
+- `CHANGELOG.md` needs a `## v0.8.0-beta.1` section, like any other release.
+
 ## 4. Monitor GitHub Actions run
 
 1. Open Actions run for the tag.
@@ -83,6 +104,7 @@ This triggers `.github/workflows/release.yml`.
    - `Azure login (Trusted Signing)`
    - `Sign Windows release artifacts (post-build)`
    - `Replace release assets with signed Windows artifacts`
+   - `Publish to beta update channel` (non-blocking; check its log says which version the beta feed points at)
 4. On macOS jobs, confirm `.dmg` and `.app.tar.gz` assets are uploaded for each architecture.
 
 ## 5. Validate release assets

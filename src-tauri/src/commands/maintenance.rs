@@ -19,6 +19,21 @@ const DEFAULT_UPDATER_PUBKEY: &str =
   "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEVFRTVBNjNGRjkzRTlEMTAKUldRUW5UNzVQNmJsN3NXeFExZzRLL0crZFJlcXdkendWMHhBRGhsQ0FHbXYzc05UM3p0YktBTFYK";
 const DEFAULT_UPDATER_ENDPOINT_STABLE: &str =
     "https://github.com/fishbatteryapp/FishbatteryLauncher/releases/latest/download/latest.json";
+// Fixed `updater-beta` release whose latest.json the release workflow keeps pointing at the
+// newest build of any kind (beta or stable). "releases/latest" skips pre-releases, so beta
+// builds can only be found through this feed.
+const DEFAULT_UPDATER_ENDPOINT_BETA: &str =
+    "https://github.com/fishbatteryapp/FishbatteryLauncher/releases/download/updater-beta/latest.json";
+
+// Built-in feeds per channel, in the order the updater tries them. Beta falls back to the
+// stable feed so beta users still get updates if the beta feed is missing.
+fn default_updater_endpoints(channel: &str) -> &'static [&'static str] {
+    if channel.eq_ignore_ascii_case("beta") {
+        &[DEFAULT_UPDATER_ENDPOINT_BETA, DEFAULT_UPDATER_ENDPOINT_STABLE]
+    } else {
+        &[DEFAULT_UPDATER_ENDPOINT_STABLE]
+    }
+}
 
 fn now_ms() -> u64 {
     SystemTime::now()
@@ -176,16 +191,43 @@ fn updater_endpoints_from_env(channel: &str) -> Vec<Url> {
         }
     }
     if out.is_empty() {
-        let fallback = if channel.eq_ignore_ascii_case("stable") {
-            DEFAULT_UPDATER_ENDPOINT_STABLE
-        } else {
-            DEFAULT_UPDATER_ENDPOINT_STABLE
-        };
-        if let Ok(url) = Url::parse(fallback) {
-            out.push(url);
+        for fallback in default_updater_endpoints(channel) {
+            if let Ok(url) = Url::parse(fallback) {
+                out.push(url);
+            }
         }
     }
     out
+}
+
+#[cfg(test)]
+mod updater_tests {
+    use super::*;
+
+    #[test]
+    fn beta_channel_uses_the_beta_feed_then_stable() {
+        let beta = default_updater_endpoints("beta");
+        assert_eq!(beta.len(), 2);
+        assert!(beta[0].contains("/releases/download/updater-beta/"));
+        assert!(beta[1].contains("/releases/latest/"));
+        assert_eq!(default_updater_endpoints("BETA"), beta);
+    }
+
+    #[test]
+    fn stable_channel_never_sees_beta_builds() {
+        let stable = default_updater_endpoints("stable");
+        assert_eq!(stable, &[DEFAULT_UPDATER_ENDPOINT_STABLE]);
+        assert!(!stable.iter().any(|u| u.contains("updater-beta")));
+        // Unknown values behave like stable.
+        assert_eq!(default_updater_endpoints("nightly"), stable);
+    }
+
+    #[test]
+    fn default_endpoints_are_valid_urls() {
+        for url in default_updater_endpoints("beta") {
+            assert!(Url::parse(url).is_ok(), "{url}");
+        }
+    }
 }
 
 fn clear_pending_update_state(app: &tauri::AppHandle) -> AppResult<()> {

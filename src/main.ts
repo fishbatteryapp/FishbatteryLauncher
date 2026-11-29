@@ -8159,7 +8159,8 @@ function renderSettingsPanels() {
   {
     const { row: channelRow } = makeRow(
       "Update channel",
-      "Stable is recommended. Beta only for testers and pre-release updates."
+      "Stable is recommended. Beta gets pre-release builds early, plus every stable release. " +
+        "Switching back to Stable keeps your current version until a newer stable release comes out."
     );
     const channelSelect = makeSelect(
       [
