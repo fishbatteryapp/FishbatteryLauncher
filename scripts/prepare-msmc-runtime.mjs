@@ -108,6 +108,16 @@ function hostRuntimeMatrix() {
     ];
   }
 
+  if (process.platform === "linux" && (process.arch === "x64" || process.arch === "arm64")) {
+    const arch = process.arch === "x64" ? "x64" : "aarch64";
+    return [8, 17, 21, 25].map((major) => ({
+      channel: `java${major}`,
+      archiveKind: "targz",
+      url: `https://api.adoptium.net/v3/binary/latest/${major}/ga/linux/${arch}/jre/hotspot/normal/eclipse`,
+      localPattern: new RegExp(`^OpenJDK${major}U-.*_${arch}_linux_`, "i")
+    }));
+  }
+
   return [];
 }
 

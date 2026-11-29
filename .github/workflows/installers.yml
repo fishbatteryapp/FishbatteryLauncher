@@ -1,0 +1,106 @@
+name: Test installers (macOS and Linux)
+
+# Builds unsigned macOS and Linux installers, without publishing anything, so packaging
+# changes can be checked (and the installers tried) before a release. The installers are
+# attached to the workflow run as artifacts. Runs when packaging files change, or by hand.
+
+on:
+  pull_request:
+    paths:
+      - "src-tauri/tauri.conf.json"
+      - "src-tauri/Cargo.toml"
+      - "scripts/prepare-msmc-runtime.mjs"
+      - ".github/workflows/installers.yml"
+      - ".github/workflows/release.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: installers-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  installers:
+    name: Installers (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: macOS Apple Silicon, os: macos-latest, bundles: "app,dmg", artifact: macos-arm64 }
+          - { name: macOS Intel, os: macos-15-intel, bundles: "app,dmg", artifact: macos-x64 }
+          - { name: Linux, os: ubuntu-22.04, bundles: "appimage,deb", artifact: linux-x64 }
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Stage bundled runtimes (Java 8/17/21/25 + Node)
+        run: npm run prepare:tauri-resources
+
+      - name: Check the bundled runtimes run on this platform
+        shell: bash
+        run: |
+          for major in 8 17 21 25; do
+            java="src-tauri/resources/runtime/java${major}/bin/java"
+            test -x "$java" || { echo "::error::missing or not executable: $java"; exit 1; }
+            "$java" -version 2>&1 | head -1
+          done
+          test -x src-tauri/resources/msmc-runtime/bin/node
+          src-tauri/resources/msmc-runtime/bin/node --version
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      # No updater signing key here, so skip the updater archives.
+      - name: Build installers
+        run: npx tauri build --bundles ${{ matrix.bundles }} --config '{"bundle":{"createUpdaterArtifacts":false}}'
+
+      - name: Check the bundled Java survived packaging
+        shell: bash
+        run: |
+          bundle=src-tauri/target/release/bundle
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            app=$(ls -d "$bundle"/macos/*.app | head -1)
+            java=$(find "$app/Contents/Resources" -path '*runtime/java17/bin/java' | head -1)
+          else
+            deb=$(ls "$bundle"/deb/*.deb | head -1)
+            mkdir -p /tmp/deb && dpkg-deb -x "$deb" /tmp/deb
+            java=$(find /tmp/deb -path '*runtime/java17/bin/java' | head -1)
+          fi
+          echo "Bundled java: $java"
+          test -n "$java" && test -x "$java"
+          "$java" -version
+
+      - name: Upload installers
+        uses: actions/upload-artifact@v4
+        with:
+          name: fishbattery-launcher-${{ matrix.artifact }}
+          if-no-files-found: error
+          retention-days: 14
+          path: |
+            src-tauri/target/release/bundle/dmg/*.dmg
+            src-tauri/target/release/bundle/appimage/*.AppImage
+            src-tauri/target/release/bundle/deb/*.deb

@@ -30,6 +30,8 @@ Environment name: `release`
 - `DISCORD_WEBHOOK_URL` (optional if you want release notes/changelog posted to Discord after publish)
 - `APPLE_CERTIFICATE` (optional, for macOS code signing)
 - `APPLE_CERTIFICATE_PASSWORD` (optional, for macOS code signing)
+- `APPLE_SIGNING_IDENTITY` (optional, e.g. `Developer ID Application: Name (TEAMID)`; Tauri finds it from the certificate when left out)
+- `APPLE_TEAM_ID` (optional, needed for notarization with the Apple ID flow)
 - `APPLE_ID` (optional, for notarization if you use Apple ID flow)
 - `APPLE_PASSWORD` (optional, app-specific password for notarization if you use Apple ID flow)
 - `APPLE_API_KEY` (optional, App Store Connect API key ID for notarization if you use API key flow)
@@ -115,6 +117,10 @@ On GitHub Release page for the tag:
 2. Confirm `latest.json` / updater metadata assets are present.
 3. Confirm Windows assets were replaced by signed versions (same file names, uploaded in post-build step).
 4. Confirm macOS release assets include both Apple Silicon (`aarch64`) and Intel (`x86_64`) variants.
+5. Confirm the Linux `.AppImage` and `.deb` are attached.
+6. Open `latest.json` and confirm it lists `windows-x86_64`, `darwin-aarch64`, `darwin-x86_64` and `linux-x86_64`. A platform whose job failed is simply missing; re-run that job (the beta feed job runs again afterwards only if you re-run it too).
+
+Before tagging a release that changes packaging, run **Actions → Test installers (macOS and Linux) → Run workflow** on the branch and try the `.dmg`/`.AppImage` it attaches.
 
 ## 6. Validate code signing on Windows
 
@@ -161,6 +167,11 @@ Wait 5-15 minutes after role changes, then rerun workflow.
 - If the release contains only updater archives and no `.dmg`, the macOS job did not publish a proper installer bundle.
 - If the app downloads but Gatekeeper blocks it, macOS signing/notarization secrets are likely missing or invalid.
 - Unsigned macOS builds can still be opened manually, but notarized signed builds are required for a normal install experience.
+- To open an unsigned build: try to open it once, then **System Settings → Privacy & Security → Open Anyway**. If macOS says the app "is damaged", run `xattr -dr com.apple.quarantine "/Applications/Fishbattery Launcher.app"` once.
+
+### Old Minecraft versions on Apple Silicon
+
+Versions before 1.19 run with an Intel Java through Rosetta 2. If a launch fails with "needs Rosetta 2", run `softwareupdate --install-rosetta --agree-to-license` in Terminal.
 
 ### Tauri updater panic about `plugins.updater`
 

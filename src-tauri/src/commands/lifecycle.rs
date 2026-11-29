@@ -692,6 +692,107 @@ fn mc_requires_java8(mc_version: &str) -> bool {
     major == 1 && minor <= 16
 }
 
+/// Minecraft before 1.19 ships LWJGL natives without Apple Silicon (arm64) builds, so on an
+/// Apple Silicon Mac those versions only start with an Intel (x86_64) Java running under
+/// Rosetta 2. 1.19+ ships arm64 natives and runs on native Java.
+fn mc_lacks_apple_silicon_natives(mc_version: &str) -> bool {
+    let Some((major, minor, _)) = parse_mc_semver_triplet(mc_version) else {
+        return false;
+    };
+    major == 1 && minor < 19
+}
+
+fn needs_intel_java_on_this_mac(mc_version: Option<&str>) -> bool {
+    cfg!(all(target_os = "macos", target_arch = "aarch64"))
+        && mc_version.map(mc_lacks_apple_silicon_natives).unwrap_or(false)
+}
+
+/// Java major for a version that needs Intel Java: 8 up to 1.16, 17 for 1.17-1.18.
+fn intel_java_major_for(mc_version: &str) -> u32 {
+    if mc_requires_java8(mc_version) {
+        8
+    } else {
+        17
+    }
+}
+
+fn intel_mac_java_url(major: u32) -> Option<&'static str> {
+    match major {
+        8 => Some("https://api.adoptium.net/v3/binary/latest/8/ga/mac/x64/jre/hotspot/normal/eclipse"),
+        17 => Some("https://api.adoptium.net/v3/binary/latest/17/ga/mac/x64/jre/hotspot/normal/eclipse"),
+        _ => None,
+    }
+}
+
+const ROSETTA_HELP: &str = "This Minecraft version needs Rosetta 2 on Apple Silicon Macs. Install it by running `softwareupdate --install-rosetta --agree-to-license` in Terminal, then launch again.";
+
+fn looks_like_missing_rosetta(text: &str) -> bool {
+    let lower = text.to_ascii_lowercase();
+    lower.contains("bad cpu type") || lower.contains("os error 86")
+}
+
+/// Download (once) and return an Intel macOS Java for versions without arm64 natives.
+/// Kept apart from the normal runtime folders so native-Java selection never picks it up.
+async fn ensure_intel_java_runtime(
+    app: &tauri::AppHandle,
+    window: &Window,
+    major: u32,
+) -> AppResult<PathBuf> {
+    let root = app_data_root(app)?.join("runtime-intel").join(format!("java{major}"));
+    if let Some(found) = discover_java_bins_recursive(&root, 6).into_iter().find(|p| p.is_file()) {
+        return Ok(found);
+    }
+    let url = intel_mac_java_url(major)
+        .ok_or_else(|| format!("no Intel Java {major} download is configured"))?;
+    let _ = emit_launch_log(
+        window,
+        format!("[launcher] Downloading Intel Java {major} (runs through Rosetta 2)"),
+    );
+    let client = reqwest::Client::builder()
+        .connect_timeout(std::time::Duration::from_secs(15))
+        .timeout(std::time::Duration::from_secs(300))
+        .build()
+        .map_err(into_error)?;
+    let bytes = client
+        .get(url)
+        .header("user-agent", "FishbatteryLauncher")
+        .send()
+        .await
+        .map_err(into_error)?
+        .error_for_status()
+        .map_err(into_error)?
+        .bytes()
+        .await
+        .map_err(into_error)?;
+    let staging = root.with_extension("partial");
+    let _ = fs::remove_dir_all(&staging);
+    extract_targz_bytes(&bytes, &staging)?;
+    let _ = fs::remove_dir_all(&root);
+    fs::rename(&staging, &root).map_err(into_error)?;
+    discover_java_bins_recursive(&root, 6)
+        .into_iter()
+        .find(|p| p.is_file())
+        .ok_or_else(|| format!("downloaded Intel Java {major} but could not find its java binary"))
+}
+
+/// macOS/Linux: make sure a bundled or downloaded `java` can be executed. Installers and
+/// archive extraction normally keep the executable bit; this repairs it when they don't.
+/// Read-only locations (e.g. a system-wide install) are left as they are.
+fn ensure_executable(path: &Path) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if let Ok(meta) = fs::metadata(path) {
+            let mode = meta.permissions().mode();
+            if meta.is_file() && mode & 0o111 == 0 {
+                let _ = fs::set_permissions(path, fs::Permissions::from_mode(mode | 0o755));
+            }
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = path;
+}
+
 fn channel_major(channel: &str) -> Option<u32> {
     channel.trim().strip_prefix("java")?.parse::<u32>().ok()
 }
@@ -2907,9 +3008,11 @@ async fn launch_in_scope(
         }
     }
 
+    let use_intel_java = needs_intel_java_on_this_mac(mc_version_opt.as_deref());
     if let Some(primary_major) = preferred_java_majors(mc_version_opt.as_deref())
         .first()
         .copied()
+        .filter(|_| !use_intel_java)
     {
         let bundled_has_primary = has_java_major_in_bundled_roots(&app, primary_major);
         let path_is_primary = probe_java_major("java") == Some(primary_major);
@@ -2939,7 +3042,7 @@ async fn launch_in_scope(
         .get("memoryMb")
         .and_then(|v| v.as_u64())
         .unwrap_or(4096);
-    if let Some(mc) = mc_version_opt.as_deref() {
+    if let Some(mc) = mc_version_opt.as_deref().filter(|_| !use_intel_java) {
         if mc_requires_java8(mc) {
             let picked_major = probe_java_major(&resolved.0);
             if picked_major != Some(8) {
@@ -2974,6 +3077,30 @@ async fn launch_in_scope(
             }
         }
     }
+    if use_intel_java {
+        let mc = mc_version_opt.as_deref().unwrap_or_default();
+        let major = intel_java_major_for(mc);
+        let _ = emit_launch_log(
+            &window,
+            format!(
+                "[launcher] Minecraft {mc} has no native Apple Silicon support; using Intel Java {major} through Rosetta 2"
+            ),
+        );
+        match ensure_intel_java_runtime(&app, &window, major).await {
+            Ok(path) => {
+                resolved = (
+                    path.to_string_lossy().to_string(),
+                    true,
+                    format!("{major} (Intel, Rosetta 2)"),
+                );
+            }
+            Err(err) => {
+                let msg = format!("launch: could not prepare Intel Java {major} for Minecraft {mc}: {err}");
+                let _ = emit_launch_log(&window, format!("[launcher] {msg}"));
+                return Ok(json!({ "ok": false, "error": msg }));
+            }
+        }
+    }
     let (java_exe, bundled, java_label) = resolved;
     if bundled {
         let _ = emit_launch_log(
@@ -2986,6 +3113,7 @@ async fn launch_in_scope(
             "[launcher] No bundled Java found; using PATH java".to_string(),
         );
     }
+    ensure_executable(Path::new(&java_exe));
     let mut java_check_cmd = Command::new(&java_exe);
     java_check_cmd.arg("-version");
     hide_console_window(&mut java_check_cmd);
@@ -3001,10 +3129,18 @@ async fn launch_in_scope(
                 let _ = emit_launch_log(&window, format!("[launcher] Java runtime check: {first}"));
             }
             if !out.status.success() {
+                if use_intel_java && looks_like_missing_rosetta(&format!("{stderr} {stdout}")) {
+                    let _ = emit_launch_log(&window, format!("[launcher] {ROSETTA_HELP}"));
+                    return Ok(json!({ "ok": false, "error": ROSETTA_HELP }));
+                }
                 return Ok(json!({ "ok": false, "error": "launch: Java runtime check failed" }));
             }
         }
         Err(err) => {
+            if use_intel_java && looks_like_missing_rosetta(&err.to_string()) {
+                let _ = emit_launch_log(&window, format!("[launcher] {ROSETTA_HELP}"));
+                return Ok(json!({ "ok": false, "error": ROSETTA_HELP }));
+            }
             return Ok(
                 json!({ "ok": false, "error": format!("launch: failed to run java ({err})") }),
             );
@@ -4165,4 +4301,52 @@ fn uuid_like() -> String {
         0x8000 | ((pid as u16) & 0x3fff),
         (now & 0x000f_ffff_ffff_ffff)
     )
+}
+
+#[cfg(test)]
+mod apple_silicon_tests {
+    use super::*;
+
+    #[test]
+    fn versions_without_arm64_natives_use_intel_java() {
+        for v in ["1.8.9", "1.12.2", "1.16.5", "1.17.1", "1.18.2"] {
+            assert!(mc_lacks_apple_silicon_natives(v), "{v}");
+        }
+        for v in ["1.19", "1.19.4", "1.20.1", "1.21.11", "26.1", "not-a-version"] {
+            assert!(!mc_lacks_apple_silicon_natives(v), "{v}");
+        }
+        assert_eq!(intel_java_major_for("1.12.2"), 8);
+        assert_eq!(intel_java_major_for("1.16.5"), 8);
+        assert_eq!(intel_java_major_for("1.18.2"), 17);
+        assert!(intel_mac_java_url(8).unwrap().contains("/mac/x64/"));
+        assert!(intel_mac_java_url(17).unwrap().contains("/mac/x64/"));
+    }
+
+    #[test]
+    fn only_apple_silicon_macs_switch_to_intel_java() {
+        let expected = cfg!(all(target_os = "macos", target_arch = "aarch64"));
+        assert_eq!(needs_intel_java_on_this_mac(Some("1.12.2")), expected);
+        assert!(!needs_intel_java_on_this_mac(Some("1.20.1")));
+        assert!(!needs_intel_java_on_this_mac(None));
+    }
+
+    #[test]
+    fn missing_rosetta_is_recognised() {
+        assert!(looks_like_missing_rosetta("Bad CPU type in executable (os error 86)"));
+        assert!(!looks_like_missing_rosetta("openjdk version \"1.8.0_412\""));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_java_binary_without_the_exec_bit_is_repaired() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("fb-exec-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let java = dir.join("java");
+        fs::write(&java, b"#!/bin/sh\n").unwrap();
+        fs::set_permissions(&java, fs::Permissions::from_mode(0o644)).unwrap();
+        ensure_executable(&java);
+        assert_eq!(fs::metadata(&java).unwrap().permissions().mode() & 0o777, 0o755);
+        let _ = fs::remove_dir_all(&dir);
+    }
 }
