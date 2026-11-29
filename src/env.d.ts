@@ -224,15 +224,24 @@ declare global {
         updatedAt: number | null;
         error: string | null;
       }>;
-      launcherAccountGoogleLogin: () => Promise<{
-        configured: boolean;
-        signedIn: boolean;
-        activeAccountId: string | null;
-        activeAccount: any;
-        accounts: any[];
-        updatedAt: number | null;
-        error: string | null;
-      }>;
+      launcherAccountGoogleLogin: () => Promise<
+        | {
+            requiresTwoFactor: false;
+            state: {
+              configured: boolean;
+              signedIn: boolean;
+              activeAccountId: string | null;
+              activeAccount: any;
+              accounts: any[];
+              updatedAt: number | null;
+              error: string | null;
+            };
+          }
+        | {
+            requiresTwoFactor: true;
+            challengeToken: string;
+          }
+      >;
       launcherAccountSwitch: (accountId: string) => Promise<{
         configured: boolean;
         signedIn: boolean;
