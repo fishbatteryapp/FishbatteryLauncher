@@ -12,6 +12,7 @@ use tauri::{command, Manager, Window};
 use zip::ZipArchive;
 
 use crate::commands::{accounts_capes, runtime_ops};
+use crate::download::{self, Expected};
 use crate::error::{into_error, AppResult};
 use crate::events::{emit_launch_log, emit_launch_log_app};
 use crate::logs;
@@ -89,7 +90,8 @@ where
         fs::create_dir_all(parent).map_err(into_error)?;
     }
     let raw = serde_json::to_string_pretty(value).map_err(into_error)?;
-    fs::write(path, raw).map_err(into_error)?;
+    // Write via temp file + rename so a crash never leaves a half-written file.
+    crate::download::write_atomic(path, raw.as_bytes())?;
     Ok(())
 }
 
@@ -1272,6 +1274,12 @@ fn ensure_library_download_fields(lib: &mut Value) {
             .and_then(|v| v.as_str());
         if let Some(rewritten_url) = rewrite_legacy_library_url(name, &rel, current_url) {
             lib["downloads"]["artifact"]["url"] = json!(rewritten_url);
+            // The replacement artifact is a different file, so the original checksum
+            // no longer applies.
+            if let Some(artifact) = lib["downloads"]["artifact"].as_object_mut() {
+                artifact.remove("sha1");
+                artifact.remove("size");
+            }
         }
         return;
     }
@@ -1287,10 +1295,17 @@ fn ensure_library_download_fields(lib: &mut Value) {
     } else {
         format!("{base}/")
     };
-    let artifact = json!({
+    let mut artifact = json!({
       "path": rel,
       "url": format!("{base}{rel}")
     });
+    // Fabric/Quilt metadata puts the checksum on the library itself; keep it.
+    if let Some(sha1) = lib.get("sha1").and_then(|v| v.as_str()) {
+        artifact["sha1"] = json!(sha1);
+    }
+    if let Some(size) = lib.get("size").and_then(|v| v.as_u64()) {
+        artifact["size"] = json!(size);
+    }
     if !lib.is_object() {
         return;
     }
@@ -1304,7 +1319,79 @@ fn ensure_library_download_fields(lib: &mut Value) {
 
 #[cfg(test)]
 mod tests {
-    use super::{download_candidates, rewrite_legacy_library_url};
+    use super::{download_candidates, ensure_library_download_fields, extract_native_jar, rewrite_legacy_library_url};
+    use serde_json::json;
+
+    #[test]
+    fn rewritten_library_url_drops_the_original_checksum() {
+        let mut lib = json!({
+          "name": "java3d:vecmath:1.5.2",
+          "downloads": { "artifact": {
+            "path": "java3d/vecmath/1.5.2/vecmath-1.5.2.jar",
+            "url": "https://repo1.maven.org/maven2/java3d/vecmath/1.5.2/vecmath-1.5.2.jar",
+            "sha1": "79846ba34cbd89e2422d74d53752f993dcc2ccaf",
+            "size": 318956
+          }}
+        });
+        ensure_library_download_fields(&mut lib);
+        let artifact = &lib["downloads"]["artifact"];
+        assert!(artifact["url"].as_str().unwrap().contains("javax/vecmath"));
+        assert!(artifact.get("sha1").is_none(), "a different artifact must not be checked against the old hash");
+        assert!(artifact.get("size").is_none());
+    }
+
+    #[test]
+    fn unchanged_library_keeps_its_checksum() {
+        let mut lib = json!({
+          "name": "com.mojang:brigadier:1.0.18",
+          "downloads": { "artifact": {
+            "path": "com/mojang/brigadier/1.0.18/brigadier-1.0.18.jar",
+            "url": "https://libraries.minecraft.net/com/mojang/brigadier/1.0.18/brigadier-1.0.18.jar",
+            "sha1": "c1ef1234282716483c92183f49bef47b1a89bfa9",
+            "size": 77116
+          }}
+        });
+        ensure_library_download_fields(&mut lib);
+        assert_eq!(lib["downloads"]["artifact"]["sha1"], "c1ef1234282716483c92183f49bef47b1a89bfa9");
+    }
+
+    #[test]
+    fn fabric_style_library_checksum_is_carried_into_the_artifact() {
+        let mut lib = json!({
+          "name": "net.fabricmc:fabric-loader:0.16.10",
+          "url": "https://maven.fabricmc.net/",
+          "sha1": "8a7b25e9b1d0e4b9b1f8d3a2a6e2e1f0c9d8b7a6",
+          "size": 1234
+        });
+        ensure_library_download_fields(&mut lib);
+        let artifact = &lib["downloads"]["artifact"];
+        assert_eq!(artifact["url"], "https://maven.fabricmc.net/net/fabricmc/fabric-loader/0.16.10/fabric-loader-0.16.10.jar");
+        assert_eq!(artifact["sha1"], "8a7b25e9b1d0e4b9b1f8d3a2a6e2e1f0c9d8b7a6");
+        assert_eq!(artifact["size"], 1234);
+    }
+
+    #[test]
+    fn native_jars_cannot_write_outside_the_natives_folder() {
+        use std::io::Write;
+        let root = std::env::temp_dir().join(format!("fishbattery-natives-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let natives = root.join("natives");
+        std::fs::create_dir_all(&natives).unwrap();
+        let jar = root.join("natives.jar");
+        let mut zip = zip::ZipWriter::new(std::fs::File::create(&jar).unwrap());
+        let opts = zip::write::SimpleFileOptions::default();
+        zip.start_file("liblwjgl.so", opts).unwrap();
+        zip.write_all(b"native").unwrap();
+        zip.start_file("../../escaped.so", opts).unwrap();
+        zip.write_all(b"bad").unwrap();
+        zip.start_file("META-INF/MANIFEST.MF", opts).unwrap();
+        zip.write_all(b"m").unwrap();
+        zip.finish().unwrap();
+        extract_native_jar(&jar, &natives).unwrap();
+        assert!(natives.join("liblwjgl.so").exists());
+        assert!(!root.join("escaped.so").exists());
+        assert!(!natives.join("META-INF").exists());
+    }
 
     #[test]
     fn rewrites_vecmath_to_javax_group_on_maven_central() {
@@ -1873,45 +1960,73 @@ fn load_profile_recursive(
     }
 }
 
-async fn download_file_if_missing(
+const LAUNCHER_USER_AGENT: &str = concat!("FishbatteryLauncher/", env!("CARGO_PKG_VERSION"));
+
+fn display_name(path: &Path) -> String {
+    path.file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_else(|| path.to_string_lossy().to_string())
+}
+
+// Makes sure `target` exists and matches `exp`, downloading (and verifying) it if needed.
+//
+// - `quick`: an existing file is only size-checked. Used for the thousands of asset
+//   objects; every other file is hash-checked on each launch.
+// - A file that exists but fails the check is re-downloaded ("repaired").
+// - If it cannot be repaired (offline, or no URL such as Forge-generated libraries),
+//   the existing copy is kept with a warning instead of blocking the launch.
+async fn ensure_download(
     client: &reqwest::Client,
+    window: &Window,
     url: &str,
     target: &Path,
+    exp: &Expected,
+    quick: bool,
 ) -> AppResult<()> {
-    let skip = target.exists() && fs::metadata(target).map_err(into_error)?.len() > 0;
-    if skip {
+    let matches = if quick {
+        download::file_matches_size(target, exp)
+    } else {
+        download::file_matches(target, exp)
+    };
+    if matches {
         return Ok(());
     }
-    if let Some(parent) = target.parent() {
-        fs::create_dir_all(parent).map_err(into_error)?;
-    }
-    let candidates = download_candidates(url);
-
-    let mut last_err: Option<String> = None;
-    for candidate in candidates {
-        match client
-            .get(&candidate)
-            .header("user-agent", "FishbatteryLauncher/0.2.1")
-            .send()
-            .await
-        {
-            Ok(resp) => match resp.error_for_status() {
-                Ok(ok) => {
-                    let bytes = ok.bytes().await.map_err(into_error)?;
-                    fs::write(target, &bytes).map_err(into_error)?;
-                    return Ok(());
-                }
-                Err(err) => {
-                    last_err = Some(into_error(err));
-                }
-            },
-            Err(err) => {
-                last_err = Some(into_error(err));
-            }
+    let exists = fs::metadata(target).map(|m| m.is_file() && m.len() > 0).unwrap_or(false);
+    if url.trim().is_empty() {
+        if exists {
+            let _ = emit_launch_log(
+                window,
+                format!(
+                    "[launcher] Warning: {} does not match its expected checksum and has no download URL; using it as is",
+                    display_name(target)
+                ),
+            );
+            return Ok(());
         }
+        return Err(format!("{} is missing and has no download URL", display_name(target)));
     }
-
-    Err(last_err.unwrap_or_else(|| "download failed".to_string()))
+    match download::download_verified(client, &download_candidates(url), target, exp, LAUNCHER_USER_AGENT).await {
+        Ok(()) => {
+            if exists {
+                let _ = emit_launch_log(
+                    window,
+                    format!("[launcher] Repaired corrupted file {}", display_name(target)),
+                );
+            }
+            Ok(())
+        }
+        Err(err) if exists => {
+            let _ = emit_launch_log(
+                window,
+                format!(
+                    "[launcher] Warning: {} looks corrupted but could not be re-downloaded ({err}); using the existing copy",
+                    display_name(target)
+                ),
+            );
+            Ok(())
+        }
+        Err(err) => Err(err),
+    }
 }
 
 fn classifier_key_for_os(lib: &Value) -> Option<String> {
@@ -1936,7 +2051,19 @@ fn extract_native_jar(jar_path: &Path, natives_dir: &Path) -> AppResult<()> {
         if name.starts_with("META-INF/") || name.eq_ignore_ascii_case("META-INF") {
             continue;
         }
-        let out = natives_dir.join(name);
+        // Never let an archive entry write outside the natives folder.
+        let rel = Path::new(&name);
+        if rel.is_absolute()
+            || rel.components().any(|c| {
+                matches!(
+                    c,
+                    std::path::Component::ParentDir | std::path::Component::Prefix(_) | std::path::Component::RootDir
+                )
+            })
+        {
+            continue;
+        }
+        let out = natives_dir.join(rel);
         if let Some(parent) = out.parent() {
             fs::create_dir_all(parent).map_err(into_error)?;
         }
@@ -2779,7 +2906,8 @@ pub async fn launch(
                     .and_then(|v| v.as_str()),
             ) {
                 let target = libraries_dir.join(path);
-                if let Err(err) = download_file_if_missing(&client, url, &target).await {
+                let exp = Expected::from_mojang(lib.get("downloads").and_then(|v| v.get("artifact")));
+                if let Err(err) = ensure_download(&client, &window, url, &target, &exp, false).await {
                     let name = lib
                         .get("name")
                         .and_then(|v| v.as_str())
@@ -2805,7 +2933,12 @@ pub async fn launch(
                         .and_then(|v| v.as_str()),
                 ) {
                     let native_jar = libraries_dir.join(path);
-                    if let Err(err) = download_file_if_missing(&client, url, &native_jar).await {
+                    let exp = Expected::from_mojang(
+                        lib.get("downloads")
+                            .and_then(|v| v.get("classifiers"))
+                            .and_then(|v| v.get(&classifier_key)),
+                    );
+                    if let Err(err) = ensure_download(&client, &window, url, &native_jar, &exp, false).await {
                         let msg =
                             format!("launch: failed downloading native library from {url}: {err}");
                         let _ = emit_launch_log(&window, format!("[launcher] {msg}"));
@@ -2834,14 +2967,17 @@ pub async fn launch(
         .unwrap_or_else(|| profile_id.clone());
     let client_jar = versions_dir.join(&jar_id).join(format!("{jar_id}.jar"));
     let _ = emit_launch_log(&window, "[launcher] Preparing client jar".to_string());
-    if !client_jar.exists() || fs::metadata(&client_jar).map_err(into_error)?.len() == 0 {
-        let client_url = profile
-            .get("downloads")
-            .and_then(|v| v.get("client"))
+    {
+        let client_download = profile.get("downloads").and_then(|v| v.get("client"));
+        let client_url = client_download
             .and_then(|v| v.get("url"))
             .and_then(|v| v.as_str())
-            .ok_or_else(|| "launch: merged profile missing downloads.client.url".to_string())?;
-        if let Err(err) = download_file_if_missing(&client, client_url, &client_jar).await {
+            .unwrap_or("");
+        if client_url.is_empty() && !client_jar.exists() {
+            return Err("launch: merged profile missing downloads.client.url".to_string());
+        }
+        let exp = Expected::from_mojang(client_download);
+        if let Err(err) = ensure_download(&client, &window, client_url, &client_jar, &exp, false).await {
             let _ = emit_launch_log(
                 &window,
                 format!("[launcher] Failed downloading client jar: {err}"),
@@ -2865,14 +3001,14 @@ pub async fn launch(
         .join("indexes")
         .join(format!("{asset_index_id}.json"));
     let _ = emit_launch_log(&window, "[launcher] Preparing assets".to_string());
-    if !asset_index_path.exists() || fs::metadata(&asset_index_path).map_err(into_error)?.len() == 0
     {
         if let Some(url) = profile
             .get("assetIndex")
             .and_then(|v| v.get("url"))
             .and_then(|v| v.as_str())
         {
-            if let Err(err) = download_file_if_missing(&client, url, &asset_index_path).await {
+            let exp = Expected::from_mojang(profile.get("assetIndex"));
+            if let Err(err) = ensure_download(&client, &window, url, &asset_index_path, &exp, false).await {
                 let msg = format!(
                     "launch: failed downloading asset index {asset_index_id} from {url}: {err}"
                 );
@@ -2894,13 +3030,16 @@ pub async fn launch(
                     if hash.len() < 2 {
                         continue;
                     }
-                    let sub = &hash[..2];
-                    let target = assets_dir.join("objects").join(sub).join(hash);
-                    if target.exists() && fs::metadata(&target).map_err(into_error)?.len() > 0 {
+                    // The object's name is its SHA-1. Existing objects are size-checked
+                    // (fast); downloads are fully verified.
+                    let exp = Expected::new(Some(hash), None, obj.get("size").and_then(|v| v.as_u64()));
+                    if exp.sha1.is_none() {
                         continue;
                     }
+                    let sub = &hash[..2];
+                    let target = assets_dir.join("objects").join(sub).join(hash);
                     let url = format!("https://resources.download.minecraft.net/{sub}/{hash}");
-                    if let Err(err) = download_file_if_missing(&client, &url, &target).await {
+                    if let Err(err) = ensure_download(&client, &window, &url, &target, &exp, true).await {
                         let msg = format!("launch: failed downloading asset object {hash}: {err}");
                         let _ = emit_launch_log(&window, format!("[launcher] {msg}"));
                         return Ok(json!({ "ok": false, "error": msg }));

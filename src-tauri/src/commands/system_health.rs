@@ -52,7 +52,7 @@ fn write_preflight(app: &tauri::AppHandle, value: &PreflightResult) -> AppResult
         fs::create_dir_all(parent).map_err(into_error)?;
     }
     let raw = serde_json::to_string_pretty(value).map_err(into_error)?;
-    fs::write(path, raw).map_err(into_error)?;
+    crate::download::write_atomic(&path, raw.as_bytes())?;
     Ok(())
 }
 

@@ -496,7 +496,8 @@ where
         fs::create_dir_all(parent).map_err(into_error)?;
     }
     let raw = serde_json::to_string_pretty(value).map_err(into_error)?;
-    fs::write(path, raw).map_err(into_error)?;
+    // Write via temp file + rename so a crash never leaves a half-written file.
+    crate::download::write_atomic(path, raw.as_bytes())?;
     Ok(())
 }
 

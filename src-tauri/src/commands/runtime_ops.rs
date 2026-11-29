@@ -21,6 +21,7 @@ use tokio_util::io::ReaderStream;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
+use crate::download::{self, Expected};
 use crate::error::{into_error, AppResult};
 
 const ICON_EXTS: [&str; 8] = [
@@ -301,7 +302,8 @@ fn write_db(app: &tauri::AppHandle, db: &Value) -> AppResult<()> {
         fs::create_dir_all(parent).map_err(into_error)?;
     }
     let raw = serde_json::to_string_pretty(db).map_err(into_error)?;
-    fs::write(path, raw).map_err(into_error)?;
+    // Write via temp file + rename so a crash never leaves a half-written file.
+    crate::download::write_atomic(&path, raw.as_bytes())?;
     Ok(())
 }
 
@@ -1442,7 +1444,8 @@ where
         fs::create_dir_all(parent).map_err(into_error)?;
     }
     let raw = serde_json::to_string_pretty(value).map_err(into_error)?;
-    fs::write(path, raw).map_err(into_error)?;
+    // Write via temp file + rename so a crash never leaves a half-written file.
+    crate::download::write_atomic(path, raw.as_bytes())?;
     Ok(())
 }
 
@@ -3035,7 +3038,7 @@ pub async fn instances_set_icon_from_url(
     fs::create_dir_all(&dir).map_err(into_error)?;
     clear_icon_files(&dir);
     let out = dir.join(format!("instance-icon{ext}"));
-    fs::write(&out, bytes).map_err(into_error)?;
+    download::write_atomic(&out, &bytes)?;
     Ok(out.to_string_lossy().to_string())
 }
 
@@ -3080,7 +3083,7 @@ pub fn instances_set_icon_fallback(
     fs::create_dir_all(&dir).map_err(into_error)?;
     clear_icon_files(&dir);
     let out = dir.join("instance-icon.svg");
-    fs::write(&out, svg.as_bytes()).map_err(into_error)?;
+    download::write_atomic(&out, svg.as_bytes())?;
     Ok(out.to_string_lossy().to_string())
 }
 
@@ -5035,6 +5038,38 @@ struct ModrinthVersion {
 struct MrpackFileEntry {
     path: String,
     downloads: Vec<String>,
+    // The .mrpack format requires sha1 and sha512 for every file.
+    #[serde(default)]
+    hashes: HashMap<String, String>,
+    #[serde(rename = "fileSize", default)]
+    file_size: Option<u64>,
+}
+
+impl MrpackFileEntry {
+    fn expected(&self) -> Expected {
+        Expected::new(
+            self.hashes.get("sha1").map(|s| s.as_str()),
+            self.hashes.get("sha512").map(|s| s.as_str()),
+            self.file_size,
+        )
+    }
+}
+
+// Downloads one file listed in a Modrinth pack index, verifying its hashes and
+// trying each listed mirror in turn.
+async fn download_mrpack_file(client: &reqwest::Client, f: &MrpackFileEntry, out: &Path) -> AppResult<()> {
+    let urls: Vec<String> = f
+        .downloads
+        .iter()
+        .map(|u| u.trim().to_string())
+        .filter(|u| u.starts_with("https://"))
+        .collect();
+    if urls.is_empty() {
+        return Err(format!("modpack file {} has no https download URL", f.path));
+    }
+    download::download_verified(client, &urls, out, &f.expected(), MODRINTH_USER_AGENT)
+        .await
+        .map_err(|err| format!("modpack file {} failed to download or verify ({err})", f.path))
 }
 
 #[derive(Debug, Deserialize)]
@@ -5325,11 +5360,10 @@ pub async fn loader_install(
         final_profile["inheritsFrom"] = json!(mc.clone());
         final_profile["jar"] = json!(mc.clone());
         final_profile["type"] = json!("release");
-        fs::write(
+        download::write_atomic(
             &out_json,
-            serde_json::to_string_pretty(&final_profile).map_err(into_error)?,
-        )
-        .map_err(into_error)?;
+            serde_json::to_string_pretty(&final_profile).map_err(into_error)?.as_bytes(),
+        )?;
 
         let vanilla_jar = versions_root(&app)?.join(&mc).join(format!("{mc}.jar"));
         let out_jar = vdir.join(format!("{quilt_id}.jar"));
@@ -5353,7 +5387,8 @@ pub async fn loader_install(
                     continue;
                 };
                 let target = libraries_root(&app)?.join(p);
-                if target.exists() && fs::metadata(&target).map_err(into_error)?.len() > 0 {
+                let exp = Expected::from_mojang(lib.get("downloads").and_then(|v| v.get("artifact")));
+                if download::file_matches(&target, &exp) {
                     continue;
                 }
                 if let Some(parent) = target.parent() {
@@ -5370,7 +5405,7 @@ pub async fn loader_install(
                     .bytes()
                     .await
                     .map_err(into_error)?;
-                fs::write(target, bytes).map_err(into_error)?;
+                download::write_verified(&target, &bytes, &exp)?;
             }
         }
 
@@ -5454,7 +5489,7 @@ pub async fn loader_install(
                 last_error = "empty installer response".to_string();
                 continue;
             }
-            fs::write(&out_file, &bytes).map_err(into_error)?;
+            download::write_atomic(&out_file, &bytes)?;
             selected = Some((candidate, out_file));
             break;
         }
@@ -5860,7 +5895,9 @@ async fn install_required_project_dependency(
     let sha1 = r.get("sha1").and_then(|x| x.as_str()).unwrap_or(file_name);
     let cache_name = format!("dep-{}-{}.jar", project_id, sha1);
     let cache_path = cache_dir.join(cache_name);
-    if !cache_path.exists() || fs::metadata(&cache_path).map_err(into_error)?.len() == 0 {
+    // The cache is shared by every instance; a bad cached file must be replaced, not reused.
+    let exp = Expected::from_modrinth(Some(&r));
+    if !download::file_matches(&cache_path, &exp) {
         let bytes = client
             .get(url)
             .header("user-agent", MODRINTH_USER_AGENT)
@@ -5872,7 +5909,7 @@ async fn install_required_project_dependency(
             .bytes()
             .await
             .map_err(into_error)?;
-        fs::write(&cache_path, &bytes).map_err(into_error)?;
+        download::write_verified(&cache_path, &bytes, &exp)?;
     }
     clear_dependency_files_for_project(mods_dir, project_id)?;
     let placed_name = managed_dependency_file_name(project_id, file_name);
@@ -6014,7 +6051,9 @@ async fn mods_refresh_internal(
             r.get("sha1").and_then(|x| x.as_str()).unwrap_or(file_name)
         );
         let cache_path = cache_dir.join(cache_name);
-        if !cache_path.exists() || fs::metadata(&cache_path).map_err(into_error)?.len() == 0 {
+        // The cache is shared by every instance; a bad cached file must be replaced, not reused.
+        let exp = Expected::from_modrinth(Some(&r));
+        if !download::file_matches(&cache_path, &exp) {
             let bytes = client
                 .get(url)
                 .header("user-agent", MODRINTH_USER_AGENT)
@@ -6026,7 +6065,7 @@ async fn mods_refresh_internal(
                 .bytes()
                 .await
                 .map_err(into_error)?;
-            fs::write(&cache_path, &bytes).map_err(into_error)?;
+            download::write_verified(&cache_path, &bytes, &exp)?;
         }
         clear_prefixed_files(&mods_dir, id, ".jar")?;
         let placed_name = managed_file_name(id, file_name, true);
@@ -6757,7 +6796,9 @@ pub async fn packs_refresh(
             r.get("sha1").and_then(|x| x.as_str()).unwrap_or(file_name)
         );
         let cache_path = cache_dir.join(cache_name);
-        if !cache_path.exists() || fs::metadata(&cache_path).map_err(into_error)?.len() == 0 {
+        // The cache is shared by every instance; a bad cached file must be replaced, not reused.
+        let exp = Expected::from_modrinth(Some(&r));
+        if !download::file_matches(&cache_path, &exp) {
             let bytes = client
                 .get(url)
                 .header("user-agent", MODRINTH_USER_AGENT)
@@ -6769,7 +6810,7 @@ pub async fn packs_refresh(
                 .bytes()
                 .await
                 .map_err(into_error)?;
-            fs::write(&cache_path, &bytes).map_err(into_error)?;
+            download::write_verified(&cache_path, &bytes, &exp)?;
         }
         clear_prefixed_files(&dir, id, ".zip")?;
         let placed_name = managed_file_name(id, file_name, true);
@@ -6927,25 +6968,10 @@ async fn import_modrinth_archive_dependencies(
         if f.path.trim().is_empty() || !is_safe_relative_archive_path(&f.path) {
             continue;
         }
-        let Some(download) = f.downloads.first() else {
+        if f.downloads.is_empty() {
             continue;
-        };
-        let bytes = client
-            .get(download)
-            .header("user-agent", MODRINTH_USER_AGENT)
-            .send()
-            .await
-            .map_err(into_error)?
-            .error_for_status()
-            .map_err(into_error)?
-            .bytes()
-            .await
-            .map_err(into_error)?;
-        let out = out_root.join(&f.path);
-        if let Some(parent) = out.parent() {
-            fs::create_dir_all(parent).map_err(into_error)?;
         }
-        fs::write(out, &bytes).map_err(into_error)?;
+        download_mrpack_file(&client, f, &out_root.join(&f.path)).await?;
         downloaded += 1;
     }
     Ok(downloaded)
@@ -7045,7 +7071,12 @@ async fn import_curseforge_manifest_dependencies(
             .bytes()
             .await
             .map_err(into_error)?;
-        fs::write(mods_dir.join(file_name), &bytes).map_err(into_error)?;
+        // Verify against CurseForge's published SHA-1; keep the API-provided name inside mods/.
+        download::write_verified(
+            &mods_dir.join(safe_basename(&file_name)),
+            &bytes,
+            &Expected::from_curseforge(Some(&file_data)),
+        )?;
         downloaded += 1;
     }
 
@@ -8001,7 +8032,8 @@ pub async fn modrinth_mods_install(
     }
     let placed_name = safe_modrinth_file_name(pid, &upstream);
     let placed_path = mods_dir.join(&placed_name);
-    fs::write(&placed_path, &bytes).map_err(into_error)?;
+    // Check the file against the hash the platform publishes before installing it.
+    download::write_verified(&placed_path, &bytes, &Expected::from_modrinth(Some(&picked)))?;
 
     let mut cache = read_content_metadata(&app, &safe_id).unwrap_or_else(|_| json!({}));
     let project_meta: Option<Value> = match client
@@ -8502,7 +8534,8 @@ pub async fn curseforge_mods_install(
     }
     let placed_name = safe_curseforge_file_name(&project_id, &upstream);
     let placed_path = mods_dir.join(&placed_name);
-    fs::write(&placed_path, &bytes).map_err(into_error)?;
+    // Check the file against the hash the platform publishes before installing it.
+    download::write_verified(&placed_path, &bytes, &Expected::from_curseforge(Some(&selected_file)))?;
 
     let mut cache = read_content_metadata(&app, &safe_id).unwrap_or_else(|_| json!({}));
     content_metadata_put(
@@ -8642,7 +8675,8 @@ pub async fn modrinth_content_install(
     }
     let placed_name = safe_modrinth_content_file_name(kind_label, pid, &upstream);
     let placed_path = dir.join(&placed_name);
-    fs::write(&placed_path, &bytes).map_err(into_error)?;
+    // Check the file against the hash the platform publishes before installing it.
+    download::write_verified(&placed_path, &bytes, &Expected::from_modrinth(Some(&picked)))?;
 
     let mut cache = read_content_metadata(&app, &safe_id).unwrap_or_else(|_| json!({}));
     let project_meta: Option<Value> = match client
@@ -8743,11 +8777,10 @@ pub async fn vanilla_install(app: tauri::AppHandle, mc_version: String) -> AppRe
     let vdir = versions_root(&app)?.join(mc);
     fs::create_dir_all(&vdir).map_err(into_error)?;
     let json_path = vdir.join(format!("{mc}.json"));
-    fs::write(
+    download::write_atomic(
         &json_path,
-        serde_json::to_string_pretty(&version_json).map_err(into_error)?,
-    )
-    .map_err(into_error)?;
+        serde_json::to_string_pretty(&version_json).map_err(into_error)?.as_bytes(),
+    )?;
 
     if let Some(client_url) = version_json
         .get("downloads")
@@ -8756,7 +8789,8 @@ pub async fn vanilla_install(app: tauri::AppHandle, mc_version: String) -> AppRe
         .and_then(|v| v.as_str())
     {
         let jar_path = vdir.join(format!("{mc}.jar"));
-        if !jar_path.exists() || fs::metadata(&jar_path).map_err(into_error)?.len() == 0 {
+        let exp = Expected::from_mojang(version_json.get("downloads").and_then(|v| v.get("client")));
+        if !download::file_matches(&jar_path, &exp) {
             let bytes = reqwest::Client::new()
                 .get(client_url)
                 .header("user-agent", MODRINTH_USER_AGENT)
@@ -8768,7 +8802,7 @@ pub async fn vanilla_install(app: tauri::AppHandle, mc_version: String) -> AppRe
                 .bytes()
                 .await
                 .map_err(into_error)?;
-            fs::write(jar_path, bytes).map_err(into_error)?;
+            download::write_verified(&jar_path, &bytes, &exp)?;
         }
     }
 
@@ -8826,11 +8860,10 @@ pub async fn fabric_install(
     final_profile["inheritsFrom"] = json!(mc.clone());
     final_profile["jar"] = json!(mc.clone());
     final_profile["type"] = json!("release");
-    fs::write(
+    download::write_atomic(
         &out_json,
-        serde_json::to_string_pretty(&final_profile).map_err(into_error)?,
-    )
-    .map_err(into_error)?;
+        serde_json::to_string_pretty(&final_profile).map_err(into_error)?.as_bytes(),
+    )?;
 
     let vanilla_jar = versions_root(&app)?.join(&mc).join(format!("{mc}.jar"));
     let out_jar = vdir.join(format!("{fabric_id}.jar"));
@@ -8855,7 +8888,8 @@ pub async fn fabric_install(
                 continue;
             };
             let target = libraries_root(&app)?.join(p);
-            if target.exists() && fs::metadata(&target).map_err(into_error)?.len() > 0 {
+            let exp = Expected::from_mojang(lib.get("downloads").and_then(|v| v.get("artifact")));
+            if download::file_matches(&target, &exp) {
                 continue;
             }
             if let Some(parent) = target.parent() {
@@ -8872,7 +8906,7 @@ pub async fn fabric_install(
                 .bytes()
                 .await
                 .map_err(into_error)?;
-            fs::write(target, bytes).map_err(into_error)?;
+            download::write_verified(&target, &bytes, &exp)?;
         }
     }
 
@@ -9339,7 +9373,12 @@ pub async fn provider_packs_install(
                         },
                         Err(_) => continue,
                     };
-                    fs::write(mods_dir.join(&dep_name), &dep_bytes).map_err(into_error)?;
+                    // Verify against CurseForge's published SHA-1; keep the API-provided name inside mods/.
+                    download::write_verified(
+                        &mods_dir.join(safe_basename(&dep_name)),
+                        &dep_bytes,
+                        &Expected::from_curseforge(Some(&dep_data)),
+                    )?;
                     let fallback_title = local_mod_query_from_file_name(&dep_name);
                     content_metadata_put(
                         &mut content_meta,
@@ -9575,7 +9614,8 @@ pub async fn provider_packs_install(
                             .bytes()
                             .await
                             .map_err(into_error)?;
-                        fs::write(out, &bytes).map_err(into_error)?;
+                        // FTB lists sha1 + size for each pack file.
+                        download::write_verified(&out, &bytes, &Expected::from_mojang(Some(f)))?;
                         downloaded += 1;
                     }
                     notes.push(format!(
@@ -9913,26 +9953,10 @@ pub async fn modrinth_packs_install(app: tauri::AppHandle, payload: Value) -> Ap
         if f.path.trim().is_empty() || !is_safe_relative_archive_path(&f.path) {
             continue;
         }
-        let download = match f.downloads.first() {
-            Some(v) => v,
-            None => continue,
-        };
-        let bytes = client
-            .get(download)
-            .header("user-agent", MODRINTH_USER_AGENT)
-            .send()
-            .await
-            .map_err(into_error)?
-            .error_for_status()
-            .map_err(into_error)?
-            .bytes()
-            .await
-            .map_err(into_error)?;
-        let out = out_root.join(&f.path);
-        if let Some(parent) = out.parent() {
-            fs::create_dir_all(parent).map_err(into_error)?;
+        if f.downloads.is_empty() {
+            continue;
         }
-        fs::write(out, &bytes).map_err(into_error)?;
+        download_mrpack_file(&client, &f, &out_root.join(&f.path)).await?;
     }
 
     for i in 0..zip.len() {
@@ -10269,26 +10293,10 @@ pub async fn modrinth_packs_apply_to_instance(
         if f.path.trim().is_empty() || !is_safe_relative_archive_path(&f.path) {
             continue;
         }
-        let download = match f.downloads.first() {
-            Some(v) => v,
-            None => continue,
-        };
-        let bytes = client
-            .get(download)
-            .header("user-agent", MODRINTH_USER_AGENT)
-            .send()
-            .await
-            .map_err(into_error)?
-            .error_for_status()
-            .map_err(into_error)?
-            .bytes()
-            .await
-            .map_err(into_error)?;
-        let out = out_root.join(&f.path);
-        if let Some(parent) = out.parent() {
-            fs::create_dir_all(parent).map_err(into_error)?;
+        if f.downloads.is_empty() {
+            continue;
         }
-        fs::write(out, &bytes).map_err(into_error)?;
+        download_mrpack_file(&client, &f, &out_root.join(&f.path)).await?;
     }
 
     for i in 0..zip.len() {
