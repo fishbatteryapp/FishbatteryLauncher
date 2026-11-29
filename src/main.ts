@@ -7240,6 +7240,14 @@ async function runCloudSync(manual: boolean, forcedPolicy?: "prefer-local" | "pr
   }
 }
 
+// Turn a world-sync error from the backend into a sentence for the user.
+// Rust errors look like "worldSyncDownloadAndExtract: close Minecraft ..."; drop the command prefix.
+function worldSyncErrorText(err: unknown): string {
+  const raw = formatErrorMessage(err, "Something went wrong.");
+  const stripped = raw.replace(/^[a-zA-Z]+:\s*/, "").trim() || raw;
+  return stripped.charAt(0).toUpperCase() + stripped.slice(1);
+}
+
 async function syncWorldToCloud(inst: any, world: any, options?: { silent?: boolean }) {
   if (!state.launcherAccount?.activeAccountId) {
     await showLauncherAlert("Sign in to your Fishbattery account to sync worlds.");
@@ -7253,11 +7261,19 @@ async function syncWorldToCloud(inst: any, world: any, options?: { silent?: bool
     if (selectedInstanceId === instanceId && selectedInstanceTab === "worlds") {
       await renderInstanceWorldsPage(inst);
     }
-    const result = await backend.cloudWorldSyncUploadWorld({
-      instanceId,
-      worldId,
-      worldName: String(world?.name || world?.folderName || "World")
-    });
+    let result: any;
+    try {
+      result = await backend.cloudWorldSyncUploadWorld({
+        instanceId,
+        worldId,
+        worldName: String(world?.name || world?.folderName || "World")
+      });
+    } catch (err: unknown) {
+      // Auto-sync logs its own failures; manual syncs tell the user.
+      if (options?.silent) throw err;
+      await showLauncherAlert(`Could not sync "${String(world?.name || worldId)}": ${worldSyncErrorText(err)}`);
+      return;
+    }
     cloudWorldSyncState.summary = result.summary;
     await refreshCloudWorldSyncState();
     await renderSettingsPanels();
@@ -7306,6 +7322,13 @@ async function autoSyncPickedWorldsIfNeeded() {
       const localWorlds = Array.isArray(localWorldsState?.worlds) ? localWorldsState.worlds : [];
       const inst =
         state.instances?.instances?.find((entry: any) => String(entry?.id || "") === instanceId) || { id: instanceId };
+
+      // Minecraft writes to its worlds while running; sync this instance after the game closes.
+      try {
+        if (await backend.launchIsRunning(instanceId)) continue;
+      } catch {
+        // If we can't tell, let the backend decide (it refuses uploads for running instances).
+      }
 
       for (const picked of pickedWorlds) {
         const localWorld =
@@ -7364,16 +7387,36 @@ async function removeCloudSyncedWorld(item: CloudWorldSyncItemUi, inst?: any) {
 }
 
 async function downloadCloudSyncedWorld(item: CloudWorldSyncItemUi, inst: any, overwriteExisting: boolean) {
-  await backend.cloudWorldSyncDownloadWorld({
-    syncWorldId: String(item.id || ""),
-    instanceId: String(inst?.id || ""),
-    worldId: String(item.worldId || ""),
-    overwriteExisting
-  });
+  const worldLabel = item.worldName || item.worldId || "World";
+  let result: any;
+  try {
+    result = await backend.cloudWorldSyncDownloadWorld({
+      syncWorldId: String(item.id || ""),
+      instanceId: String(inst?.id || ""),
+      worldId: String(item.worldId || ""),
+      overwriteExisting
+    });
+  } catch (err: unknown) {
+    const message = worldSyncErrorText(err);
+    if (!overwriteExisting && /already exists/i.test(message)) {
+      const replace = await showLauncherConfirm(
+        `"${worldLabel}" already exists on this device.\n\nReplace it with the cloud copy? Your current copy is moved to a backup folder, not deleted.`
+      );
+      if (replace) await downloadCloudSyncedWorld(item, inst, true);
+      return;
+    }
+    await showLauncherAlert(`Could not download "${worldLabel}": ${message}`);
+    return;
+  }
   if (selectedInstanceId === String(inst?.id || "") && selectedInstanceTab === "worlds") {
     await renderInstanceWorldsPage(inst);
   }
-  await showLauncherAlert(`Downloaded "${item.worldName || item.worldId || "World"}" from cloud sync.`);
+  const backupPath = String(result?.backupPath || "").trim();
+  await showLauncherAlert(
+    backupPath
+      ? `Downloaded "${worldLabel}" from cloud sync.\n\nYour previous copy was saved to:\n${backupPath}`
+      : `Downloaded "${worldLabel}" from cloud sync.`
+  );
 }
 
 // Ensure cloud sync timer.
