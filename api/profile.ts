@@ -1,3 +1,4 @@
+import { invoke } from "@tauri-apps/api/core";
 import { requestLauncherAccountAuthed } from "./launcherAccount";
 
 type ProfileVisibilityState = {
@@ -5,27 +6,18 @@ type ProfileVisibilityState = {
   updatedAt: number;
 };
 
+// Mirrors src-tauri/src/playtime.rs (recorded by the backend when a game session ends).
 type PlaytimeState = {
   totalMs: number;
   sessions: number;
   lastPlayedAt: number | null;
-  perInstanceMs: Record<string, number>;
+  instances: Record<string, { totalMs: number; sessions: number; lastPlayedAt: number | null }>;
 };
 
 const VISIBILITY_KEY = "fishbattery.profile.visibility";
-const PLAYTIME_KEY = "fishbattery.profile.playtime";
 
 function defaultVisibilityState(): ProfileVisibilityState {
   return { publicEnabled: false, updatedAt: Date.now() };
-}
-
-function defaultPlaytimeState(): PlaytimeState {
-  return {
-    totalMs: 0,
-    sessions: 0,
-    lastPlayedAt: null,
-    perInstanceMs: {}
-  };
 }
 
 function readVisibilityState(): ProfileVisibilityState {
@@ -41,27 +33,21 @@ function readVisibilityState(): ProfileVisibilityState {
     return defaultVisibilityState();
   }
 }
-
 function writeVisibilityState(state: ProfileVisibilityState): void {
   localStorage.setItem(VISIBILITY_KEY, JSON.stringify(state));
 }
 
-function readPlaytimeState(): PlaytimeState {
+async function readPlaytimeState(): Promise<PlaytimeState> {
   try {
-    const raw = localStorage.getItem(PLAYTIME_KEY);
-    if (!raw) return defaultPlaytimeState();
-    const parsed = JSON.parse(raw) as Partial<PlaytimeState>;
+    const raw = (await invoke("playtime_get")) as Partial<PlaytimeState> | null;
     return {
-      totalMs: Math.max(0, Number(parsed.totalMs || 0)),
-      sessions: Math.max(0, Number(parsed.sessions || 0)),
-      lastPlayedAt: Number.isFinite(Number(parsed.lastPlayedAt)) ? Number(parsed.lastPlayedAt) : null,
-      perInstanceMs:
-        parsed.perInstanceMs && typeof parsed.perInstanceMs === "object"
-          ? (parsed.perInstanceMs as Record<string, number>)
-          : {}
+      totalMs: Math.max(0, Number(raw?.totalMs || 0)),
+      sessions: Math.max(0, Number(raw?.sessions || 0)),
+      lastPlayedAt: Number.isFinite(Number(raw?.lastPlayedAt)) && Number(raw?.lastPlayedAt) > 0 ? Number(raw?.lastPlayedAt) : null,
+      instances: raw?.instances && typeof raw.instances === "object" ? (raw.instances as PlaytimeState["instances"]) : {}
     };
   } catch {
-    return defaultPlaytimeState();
+    return { totalMs: 0, sessions: 0, lastPlayedAt: null, instances: {} };
   }
 }
 
@@ -96,19 +82,48 @@ export async function profileSetVisibility(publicEnabled: boolean) {
 }
 
 export async function profileGetSummary() {
-  const playtime = readPlaytimeState();
+  const [playtime, instancesDb, modCounts] = await Promise.all([
+    readPlaytimeState(),
+    invoke("instances_list").catch(() => null) as Promise<any>,
+    invoke("instances_mod_counts").catch(() => ({})) as Promise<Record<string, number>>
+  ]);
   const visibility = readVisibilityState();
   const hw = detectHardwareSummary();
+  const instances: any[] = Array.isArray(instancesDb?.instances) ? instancesDb.instances : [];
+  const counts = modCounts && typeof modCounts === "object" ? modCounts : {};
+
+  // One entry per instance, most-played first.
+  const setups = instances
+    .map((inst) => {
+      const id = String(inst?.id || "");
+      const stats = playtime.instances[id];
+      return {
+        id,
+        name: String(inst?.name || "Instance"),
+        mcVersion: String(inst?.mcVersion || "unknown"),
+        loader: String(inst?.loader || "vanilla"),
+        presetId: inst?.presetId ?? null,
+        installedMods: Math.max(0, Number(counts[id] || 0)),
+        playtimeMs: Math.max(0, Number(stats?.totalMs ?? inst?.playtimeMs ?? 0)),
+        sessions: Math.max(0, Number(stats?.sessions ?? inst?.playSessions ?? 0)),
+        lastPlayedAt: Number(stats?.lastPlayedAt ?? inst?.lastPlayedAt ?? 0) || null,
+        latestBenchmark: null
+      };
+    })
+    .sort((a, b) => b.playtimeMs - a.playtimeMs || (b.lastPlayedAt || 0) - (a.lastPlayedAt || 0));
+
+  const activeInstanceId = instancesDb?.activeInstanceId == null ? null : String(instancesDb.activeInstanceId);
+  const activeInstance = setups.find((setup) => setup.id === activeInstanceId) || null;
 
   return {
     generatedAt: new Date().toISOString(),
-    activeInstanceId: null,
-    activeInstance: null,
+    activeInstanceId,
+    activeInstance,
     totals: {
-      instances: 0,
-      installedMods: 0,
-      totalPlaytimeMs: Math.max(0, Number(playtime.totalMs || 0)),
-      sessions: Math.max(0, Number(playtime.sessions || 0)),
+      instances: instances.length,
+      installedMods: setups.reduce((sum, setup) => sum + setup.installedMods, 0),
+      totalPlaytimeMs: playtime.totalMs,
+      sessions: playtime.sessions,
       lastPlayedAt: playtime.lastPlayedAt
     },
     hardware: {
@@ -124,7 +139,7 @@ export async function profileGetSummary() {
     },
     latestBenchmark: null,
     bestBenchmark: null,
-    setups: [],
+    setups,
     visibility
   };
 }

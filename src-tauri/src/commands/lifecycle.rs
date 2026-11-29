@@ -95,6 +95,22 @@ where
     Ok(())
 }
 
+fn record_playtime(app: &tauri::AppHandle, instance_id: &str, ended_at: u64, duration_ms: u64) -> AppResult<()> {
+    let data_dir = app_data_root(app)?.join("data");
+    let stats = crate::playtime::record_session(&data_dir, instance_id, ended_at, duration_ms)?;
+    let mut db = read_instances_db(app)?;
+    if crate::playtime::stamp_instance(&mut db, instance_id, &stats) {
+        write_instances_db(app, &db)?;
+    }
+    Ok(())
+}
+
+#[command]
+pub fn playtime_get(app: tauri::AppHandle) -> AppResult<crate::playtime::Playtime> {
+    let data_dir = app_data_root(&app)?.join("data");
+    Ok(crate::playtime::read(&crate::playtime::playtime_path(&data_dir)))
+}
+
 fn read_instances_db(app: &tauri::AppHandle) -> AppResult<Value> {
     let path = instances_db_path(app)?;
     let mut db: Value = read_json_file(
@@ -3328,6 +3344,7 @@ pub async fn launch(
         }
     };
     let pid = child.id();
+    let session_started_at = now_ms();
 
     {
         let state = app.state::<AppState>();
@@ -3369,6 +3386,14 @@ pub async fn launch(
         let status = child.wait().ok();
         let code = status.and_then(|s| s.code()).unwrap_or(-1);
         let _ = emit_launch_log_app(&app_wait, format!("[launcher] Game exited (code {code})"));
+
+        // Record playtime before the instance is marked as stopped, so the UI sees the
+        // new totals as soon as it notices the game closed.
+        let ended_at = now_ms();
+        let duration_ms = ended_at.saturating_sub(session_started_at);
+        if let Err(err) = record_playtime(&app_wait, &instance_wait, ended_at, duration_ms) {
+            let _ = emit_launch_log_app(&app_wait, format!("[launcher] Could not save playtime: {err}"));
+        }
 
         if let Some(cmd) = post_exit.as_deref() {
             if let Err(err) = run_hook_command("post-exit", cmd, &app_wait) {

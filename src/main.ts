@@ -832,6 +832,7 @@ let playitAutoTunnelDisableBusy = false;
 let cloudSyncIntervalId: number | null = null;
 let runningStatusPollId: number | null = null;
 let lastRunningSignature = "";
+let previouslyRunningInstanceIds = new Set<string>();
 let profileRenderToken = 0;
 let launcherSignInPromptShown = false;
 let preflightState: any = null;
@@ -7451,6 +7452,20 @@ function ensureRunningStatusPoll() {
       }
       const runningSnapshot = await getRunningSnapshot(allInstances);
       updateTopbarRunningPill(runningSnapshot.count);
+      const stoppedSinceLastPoll = [...previouslyRunningInstanceIds].some((id) => !runningSnapshot.byId.get(id));
+      previouslyRunningInstanceIds = new Set(
+        [...runningSnapshot.byId.entries()].filter(([, running]) => running).map(([id]) => id)
+      );
+      if (stoppedSinceLastPoll) {
+        // The backend saved playtime and last-played time when the game closed.
+        try {
+          state.instances = await backend.instancesList();
+          invalidateHomeData();
+          if (activeView === "library") await renderInstances();
+        } catch {
+          // Keep the old list; the next full refresh will pick it up.
+        }
+      }
       const nextSignature = buildRunningSignature(allInstances, runningSnapshot);
       if (nextSignature !== lastRunningSignature) {
         lastRunningSignature = nextSignature;
@@ -10449,7 +10464,13 @@ async function renderInstancePage() {
     instanceBreadcrumbs.textContent = `Library / ${inst.name || "Instance"} / ${selectedInstanceTab[0].toUpperCase()}${selectedInstanceTab.slice(1)}`;
   }
   instanceHeroName.textContent = inst.name || "Instance";
-  instanceHeroSubline.textContent = `${humanizeLoader(getInstanceDisplayLoader(inst))} ${inst.mcVersion || "unknown"} • ${getInstanceSourceLabel(inst)}`;
+  const playedMs = Number(inst?.playtimeMs || 0);
+  const lastPlayed = Number(inst?.lastPlayedAt || 0);
+  const playedLabel =
+    playedMs > 0
+      ? ` • Played ${formatPlaytime(playedMs)}${lastPlayed ? `, last played ${formatRelativeTimestamp(lastPlayed).toLowerCase()}` : ""}`
+      : "";
+  instanceHeroSubline.textContent = `${humanizeLoader(getInstanceDisplayLoader(inst))} ${inst.mcVersion || "unknown"} • ${getInstanceSourceLabel(inst)}${playedLabel}`;
   instanceHeroBadges.innerHTML = "";
   for (const label of [getInstanceTypeLabel(inst), getInstanceSourceLabel(inst), inst?.syncEnabled === false ? "Local only" : "Cloud sync"]) {
     const badge = document.createElement("span");
@@ -12809,6 +12830,10 @@ async function renderAccounts() {
   ensureCloudSyncTimer();
 }
 // ---------------- Instances (card layout) ----------------
+function getInstanceRecentMs(inst: any): number {
+  return Math.max(Number(inst?.lastPlayedAt || 0), getInstanceCreatedMs(inst));
+}
+
 function filteredInstances() {
   const q = (searchInstances.value || "").trim().toLowerCase();
   const items = [...(state.instances?.instances ?? [])]
@@ -12826,8 +12851,9 @@ function filteredInstances() {
       const loaderCompare = humanizeLoader(getInstanceDisplayLoader(a)).localeCompare(humanizeLoader(getInstanceDisplayLoader(b)));
       if (loaderCompare !== 0) return loaderCompare;
     } else {
-      const createdCompare = getInstanceCreatedMs(b) - getInstanceCreatedMs(a);
-      if (createdCompare !== 0) return createdCompare;
+      // "Recent": most recently played first; never-played instances by creation time.
+      const recentCompare = getInstanceRecentMs(b) - getInstanceRecentMs(a);
+      if (recentCompare !== 0) return recentCompare;
     }
     return String(a?.name || "").localeCompare(String(b?.name || ""), undefined, { sensitivity: "base", numeric: true });
   });
