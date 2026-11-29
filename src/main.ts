@@ -670,7 +670,11 @@ let busy = false;
 let modalMode: "create" | "edit" = "create";
 let editInstanceId: string | null = null;
 let editServerId: string | null = null;
-let launchLogBuffer: string[] = [];
+// Launch/game log, one timeline for all instances. Each entry remembers its instance (null for
+// launcher-wide messages) so the Logs tab shows only the open instance's game output.
+type LaunchLogEntry = { instanceId: string | null; line: string };
+let launchLogBuffer: LaunchLogEntry[] = [];
+const LAUNCH_LOG_LIMIT = 3000;
 let startupReady = false;
 let startupRevealStarted = false;
 let startupEmergencyRevealTimer: number | null = null;
@@ -2850,10 +2854,17 @@ async function applyNativeWindowSettings(s: AppSettings, opts?: { restoreFullscr
 }
 
 // ---------------- Utilities ----------------
-function appendLog(line: string) {
-  launchLogBuffer.push(line);
-  if (launchLogBuffer.length > 500) {
-    launchLogBuffer = launchLogBuffer.slice(launchLogBuffer.length - 500);
+// Lines for one instance (its game output plus launcher-wide messages).
+function logLinesForInstance(instanceId: string | null): string[] {
+  return launchLogBuffer
+    .filter((entry) => !instanceId || entry.instanceId === null || entry.instanceId === instanceId)
+    .map((entry) => entry.line);
+}
+
+function appendLog(line: string, instanceId: string | null = null) {
+  launchLogBuffer.push({ instanceId, line });
+  if (launchLogBuffer.length > LAUNCH_LOG_LIMIT) {
+    launchLogBuffer = launchLogBuffer.slice(launchLogBuffer.length - LAUNCH_LOG_LIMIT);
   }
   renderSessionLogs();
   const status = summarizeLogForStatus(line);
@@ -2863,7 +2874,7 @@ function appendLog(line: string) {
 function renderSessionLogs() {
   if (!logsEl) return;
   const query = String(instanceLogsSearch?.value || "").trim().toLowerCase();
-  const visible = launchLogBuffer.filter((line) => {
+  const visible = logLinesForInstance(selectedInstanceId).filter((line) => {
     const lower = String(line || "").toLowerCase();
     if (query && !lower.includes(query)) return false;
     if (logFilterMode === "all") return true;
@@ -3254,9 +3265,10 @@ function renderLaunchDiagnosis(diag: any | null) {
 // Run launch diagnosis.
 async function runLaunchDiagnosis(instanceId: string | null) {
   if (!instanceId) return null;
-  const diag = await backend.launchDiagnose(instanceId, launchLogBuffer);
+  const instanceLines = launchLogBuffer.filter((entry) => entry.instanceId === instanceId).map((entry) => entry.line);
+  const diag = await backend.launchDiagnose(instanceId, instanceLines);
   renderLaunchDiagnosis(diag);
-  appendLog(`[diagnostics] ${diag.summary}`);
+  appendLog(`[diagnostics] ${diag.summary}`, instanceId);
   return diag;
 }
 
@@ -6090,6 +6102,7 @@ function setInstanceTab(nextTab: InstancePageTab) {
   instancePageWorlds.style.display = nextTab === "worlds" ? "" : "none";
   instancePageLogs.style.display = nextTab === "logs" ? "" : "none";
   renderDebugLogsVisibility();
+  if (nextTab === "logs") renderSessionLogs();
 }
 
 function setInstanceContentFilter(nextFilter: InstanceContentFilter) {
@@ -11256,7 +11269,7 @@ async function launchForInstance(inst: any, serverAddress?: string) {
     const accounts = state.accounts?.accounts ?? [];
     const accountId = inst.accountId || state.accounts?.activeId || (accounts[0]?.id ?? null);
     if (!accountId) {
-      appendLog("[ui] No account selected.");
+      appendLog("[ui] No account selected.", instanceId || null);
       return;
     }
 
@@ -11275,13 +11288,14 @@ async function launchForInstance(inst: any, serverAddress?: string) {
       );
       if (!launchAnyway) return;
     } else if ((validation.issues || []).length) {
-      appendLog("[validation] Advisory issues detected. Open Mods tab for details.");
+      appendLog("[validation] Advisory issues detected. Open Mods tab for details.", instanceId || null);
     }
 
     appendLog(
       serverAddress
         ? `[server] Launching ${inst.name} for ${serverAddress}...`
-        : `[ui] Launching ${inst.name}...`
+        : `[ui] Launching ${inst.name}...`,
+      instanceId || null
     );
     renderLaunchDiagnosis(null);
     const launchRes = await backend.launch(inst.id, accountId, {
@@ -11304,7 +11318,7 @@ async function launchForInstance(inst: any, serverAddress?: string) {
     }
     if (!launchRes?.ok) {
       const errText = String(launchRes?.error || "Unknown launch failure");
-      appendLog(`[launcher] ${errText}`);
+      appendLog(`[launcher] ${errText}`, instanceId || null);
       setStatus(errText);
       const diag = await runLaunchDiagnosis(inst.id);
       await maybeOfferRollback(inst.id, diag);
@@ -15413,7 +15427,10 @@ btnJoinPreferred?.addEventListener("click", () =>
 );
 
 btnClearLogs.onclick = () => {
-  launchLogBuffer = [];
+  // Clear the open instance's log (everything when no instance is open).
+  launchLogBuffer = selectedInstanceId
+    ? launchLogBuffer.filter((entry) => entry.instanceId !== null && entry.instanceId !== selectedInstanceId)
+    : [];
   renderLaunchDiagnosis(null);
   setStatus("");
   renderSessionLogs();
@@ -15437,7 +15454,7 @@ btnCopyDiagnosisReport.onclick = () =>
   guarded(async () => {
     const active = getPreferredInstanceId();
     const diag = latestDiagnosis;
-    const lines = launchLogBuffer.slice(-120);
+    const lines = logLinesForInstance(selectedInstanceId).slice(-120);
     const report = [
       "# Fishbattery Diagnostic Report",
       `Generated: ${new Date().toISOString()}`,
@@ -15674,9 +15691,12 @@ backend.onLaunchProgress((progress) => {
   updateTopbarRunningPill(lastTopbarRunningCount);
 });
 
-backend.onLaunchLog((line) => {
-  appendLog(line);
-  const active = getLaunchContextInstanceId();
+backend.onLaunchLog((entry) => {
+  const line = entry.line;
+  appendLog(line, entry.instanceId);
+  // The backend tags lines with their instance; fall back to the last launched one for
+  // untagged launcher-wide messages.
+  const active = entry.instanceId || getLaunchContextInstanceId();
   const lower = String(line || "").toLowerCase();
   const detectedPort = parsePlayitLanPortFromLog(line);
   if (detectedPort > 0) {

@@ -15,7 +15,7 @@ use zip::ZipArchive;
 use crate::commands::{accounts_capes, runtime_ops};
 use crate::download::{self, Expected};
 use crate::error::{into_error, AppResult};
-use crate::events::{emit_launch_log, emit_launch_log_app};
+use crate::events::{emit_instance_log_app, emit_launch_log, emit_launch_log_app, LAUNCH_INSTANCE};
 use crate::logs;
 use crate::state::AppState;
 
@@ -2789,6 +2789,23 @@ pub async fn launch(
     runtime_prefs: Option<Value>,
 ) -> AppResult<Value> {
     let safe_instance_id = validate_id(&instance_id, "launch")?;
+    // Tag every log line emitted while preparing this launch with the instance id.
+    LAUNCH_INSTANCE
+        .scope(
+            safe_instance_id.clone(),
+            launch_in_scope(app, window, safe_instance_id, account_id, runtime_prefs),
+        )
+        .await
+}
+
+async fn launch_in_scope(
+    app: tauri::AppHandle,
+    window: Window,
+    instance_id: String,
+    account_id: String,
+    runtime_prefs: Option<Value>,
+) -> AppResult<Value> {
+    let safe_instance_id = instance_id;
     let safe_account_id = validate_id(&account_id, "launch")?;
 
     let db = read_instances_db(&app)?;
@@ -3591,25 +3608,27 @@ pub async fn launch(
     }
 
     let app_out = app.clone();
+    let instance_out = safe_instance_id.clone();
     if let Some(stdout) = child.stdout.take() {
         thread::spawn(move || {
             let reader = BufReader::new(stdout);
             for line in reader.lines().map_while(Result::ok) {
                 if !line.trim().is_empty() {
-                    let _ = emit_launch_log_app(&app_out, line);
+                    let _ = emit_instance_log_app(&app_out, &instance_out, line);
                 }
             }
         });
     }
 
     let app_err = app.clone();
+    let instance_err = safe_instance_id.clone();
     if let Some(stderr) = child.stderr.take() {
         thread::spawn(move || {
             let reader = BufReader::new(stderr);
             for line in reader.lines().map_while(Result::ok) {
                 if !line.trim().is_empty() {
                     logs::append_stderr_line(&app_err, &line);
-                    let _ = emit_launch_log_app(&app_err, line);
+                    let _ = emit_instance_log_app(&app_err, &instance_err, line);
                 }
             }
         });
@@ -3620,20 +3639,20 @@ pub async fn launch(
     thread::spawn(move || {
         let status = child.wait().ok();
         let code = status.and_then(|s| s.code()).unwrap_or(-1);
-        let _ = emit_launch_log_app(&app_wait, format!("[launcher] Game exited (code {code})"));
+        let _ = emit_instance_log_app(&app_wait, &instance_wait, format!("[launcher] Game exited (code {code})"));
 
         // Record playtime before the instance is marked as stopped, so the UI sees the
         // new totals as soon as it notices the game closed.
         let ended_at = now_ms();
         let duration_ms = ended_at.saturating_sub(session_started_at);
         if let Err(err) = record_playtime(&app_wait, &instance_wait, ended_at, duration_ms) {
-            let _ = emit_launch_log_app(&app_wait, format!("[launcher] Could not save playtime: {err}"));
+            let _ = emit_instance_log_app(&app_wait, &instance_wait, format!("[launcher] Could not save playtime: {err}"));
         }
 
         if let Some(cmd) = post_exit.as_deref() {
             if let Err(err) = run_hook_command("post-exit", cmd, &app_wait) {
                 let _ =
-                    emit_launch_log_app(&app_wait, format!("[hook] post-exit hook failed: {err}"));
+                    emit_instance_log_app(&app_wait, &instance_wait, format!("[hook] post-exit hook failed: {err}"));
             }
         }
 

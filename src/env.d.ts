@@ -1219,7 +1219,7 @@ declare global {
       ) => Promise<any>;
       optimizerRestore: (instanceId: string) => Promise<boolean>;
 
-      onLaunchLog: (cb: (line: string) => void) => void;
+      onLaunchLog: (cb: (entry: { instanceId: string | null; line: string }) => void) => void;
       onLaunchProgress: (
         cb: (progress: { instanceId: string; stage: string; done: number; total: number }) => void
       ) => void;
