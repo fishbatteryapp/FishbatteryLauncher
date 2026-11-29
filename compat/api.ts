@@ -7,6 +7,7 @@ import {
   cloudWorldSyncUploadWorld
 } from "@/api/cloudWorlds";
 import {
+  ensureFreshLauncherSession,
   launcherAccountBillingPortal,
   launcherAccountCheckout,
   launcherAccountGetState,
@@ -63,7 +64,11 @@ const explicitApiMethods: Record<string, (...args: any[]) => Promise<unknown>> =
   profileGetVisibility: () => profileGetVisibility(),
   profileSetVisibility: (publicEnabled: boolean) => profileSetVisibility(publicEnabled),
   profilePublishPublic: (payload: unknown) => profilePublishPublic(payload),
-  playitExchangeSetupCode: (code: string) => invoke("playit_exchange_setup_code", { code }),
+  // The Rust command uses the mirrored launcher access token; renew it first.
+  playitExchangeSetupCode: async (code: string) => {
+    await ensureFreshLauncherSession();
+    return invoke("playit_exchange_setup_code", { code });
+  },
   modrinthPacksSearch: (query: string, limit?: number) => modrinthPacksSearch(query, limit),
   providerPacksSearch: (provider: "curseforge" | "technic" | "atlauncher" | "ftb", query: string, limit?: number) =>
     providerPacksSearch(provider, query, limit),

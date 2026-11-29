@@ -1,5 +1,6 @@
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { invoke } from "@tauri-apps/api/core";
+import { ensureFreshLauncherSession } from "@/api/launcherAccount";
 
 type EventCallback<T> = (payload: T) => void;
 
@@ -55,10 +56,20 @@ const phase2Commands: Record<string, (...args: unknown[]) => Promise<unknown>> =
   accountsAdd: () => invoke("accounts_add"),
   accountsSetActive: (id: string | null) => invoke("accounts_set_active", { id }),
   accountsRemove: (id: string) => invoke("accounts_remove", { id }),
-  capesListLocal: () => invoke("capes_list_local"),
-  capesGetLocalSelection: (accountId: string) => invoke("capes_get_local_selection", { accountId }),
-  capesSetLocalSelection: (accountId: string, capeId: string | null) =>
-    invoke("capes_set_local_selection", { accountId, capeId }),
+  // These Rust commands call the Fishbattery API with the mirrored launcher access token,
+  // so renew it first if it is about to expire.
+  capesListLocal: async () => {
+    await ensureFreshLauncherSession();
+    return invoke("capes_list_local");
+  },
+  capesGetLocalSelection: async (accountId: string) => {
+    await ensureFreshLauncherSession();
+    return invoke("capes_get_local_selection", { accountId });
+  },
+  capesSetLocalSelection: async (accountId: string, capeId: string | null) => {
+    await ensureFreshLauncherSession();
+    return invoke("capes_set_local_selection", { accountId, capeId });
+  },
   capesUploadLocalCustom: (accountId: string, imageDataUrl: string) =>
     invoke("capes_upload_local_custom", { accountId, imageDataUrl })
 };
