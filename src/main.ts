@@ -12043,7 +12043,14 @@ async function promptLauncherSignInOnStartup() {
     if (!values) return;
     if (values.action === "google") {
       await showLauncherAlert("A browser window will open for Google sign-in. Complete it, then return to the launcher.");
-      state.launcherAccount = await backend.launcherAccountGoogleLogin();
+      const googleResult = await backend.launcherAccountGoogleLogin();
+      if (googleResult?.requiresTwoFactor) {
+        const code = await openLauncherTwoFactorDialog();
+        if (!code) return;
+        state.launcherAccount = await backend.launcherAccountLogin2fa(googleResult.challengeToken, code);
+      } else {
+        state.launcherAccount = googleResult.state;
+      }
     } else if (values.mode === "register") {
       state.launcherAccount = await backend.launcherAccountRegister(values.email, values.password, values.displayName);
     } else {
@@ -12807,7 +12814,14 @@ async function renderAccounts() {
       if (!values) return;
       if (values.action === "google") {
         alert("A browser window will open for Google sign-in. Complete it, then return to the launcher.");
-        state.launcherAccount = await backend.launcherAccountGoogleLogin();
+        const googleResult = await backend.launcherAccountGoogleLogin();
+        if (googleResult?.requiresTwoFactor) {
+          const code = await openLauncherTwoFactorDialog();
+          if (!code) return;
+          state.launcherAccount = await backend.launcherAccountLogin2fa(googleResult.challengeToken, code);
+        } else {
+          state.launcherAccount = googleResult.state;
+        }
       } else if (values.mode === "register") {
         state.launcherAccount = await backend.launcherAccountRegister(values.email, values.password, values.displayName);
       } else {

@@ -131,6 +131,8 @@ const PATH_PROFILE_UPDATE = getPath("FISHBATTERY_ACCOUNT_PROFILE_UPDATE_PATH", "
 const PATH_SUBSCRIPTION_STATUS = getPath("FISHBATTERY_ACCOUNT_SUBSCRIPTION_STATUS_PATH", "/v1/subscription/status");
 const PATH_BILLING_CHECKOUT_SESSION = getPath("FISHBATTERY_ACCOUNT_BILLING_CHECKOUT_PATH", "/v1/billing/checkout-session");
 const PATH_BILLING_PORTAL_SESSION = getPath("FISHBATTERY_ACCOUNT_BILLING_PORTAL_PATH", "/v1/billing/portal-session");
+const PATH_GOOGLE_START = getPath("FISHBATTERY_ACCOUNT_GOOGLE_START_PATH", "/v1/auth/google/desktop/start");
+const PATH_GOOGLE_COMPLETE = getPath("FISHBATTERY_ACCOUNT_GOOGLE_COMPLETE_PATH", "/v1/auth/google/desktop/complete");
 
 function normalizeTier(value: unknown): "free" | "premium" | "founder" {
   const raw = String(value || "").trim().toLowerCase();
@@ -675,8 +677,45 @@ export async function launcherAccountOpenUpgradePage(): Promise<boolean> {
   return openExternalUrl(url);
 }
 
-export async function launcherAccountGoogleLogin(): Promise<LauncherAccountState> {
-  throw new Error("Google desktop launcher login is not ported yet in Tauri. Use email/password for now.");
+// Sign in with Google in the user's browser (OAuth for native apps, RFC 8252): the launcher
+// listens on a random 127.0.0.1 port, the API builds the Google URL (it keeps the PKCE
+// verifier), the browser comes back to the loopback address with a one-time code, and the API
+// exchanges that code for a Fishbattery session. Accounts with 2FA get the usual code step.
+export async function launcherAccountGoogleLogin(): Promise<LauncherLoginResult> {
+  const listener = await invoke<{ listenerId: string; redirectUri: string }>("oauth_loopback_listen");
+  try {
+    const started: any = await requestAuth(PATH_GOOGLE_START, {
+      method: "POST",
+      body: { redirectUri: listener.redirectUri }
+    });
+    const authUrl = String(started?.authUrl || "").trim();
+    const oauthState = String(started?.state || "").trim();
+    if (!oauthState || !/^https:\/\/accounts\.google\.com\//i.test(authUrl)) {
+      throw new Error("Google sign-in could not be started. Please try again.");
+    }
+    if (!(await openExternalUrl(authUrl))) throw new Error("Could not open your browser for Google sign-in.");
+
+    const timeoutSecs = Math.max(60, Number(started?.expiresIn || 300));
+    const callback = await invoke<{ code: string }>("oauth_loopback_wait", {
+      listenerId: listener.listenerId,
+      expectedState: oauthState,
+      timeoutSecs
+    });
+
+    const response = await requestAuth(PATH_GOOGLE_COMPLETE, {
+      method: "POST",
+      body: { state: oauthState, code: callback.code, redirectUri: listener.redirectUri }
+    });
+    if (response?.requiresTwoFactor) {
+      const challengeToken = String(response.challengeToken || "").trim();
+      if (!challengeToken) throw new Error("2FA challenge is missing. Please try signing in again.");
+      return { requiresTwoFactor: true, challengeToken };
+    }
+    return { requiresTwoFactor: false, state: applyAuthResponse(response) };
+  } finally {
+    // No-op once oauth_loopback_wait has run; frees the port if the flow failed earlier.
+    void invoke("oauth_loopback_close", { listenerId: listener.listenerId }).catch(() => {});
+  }
 }
 
 export type CapeSharingState = {

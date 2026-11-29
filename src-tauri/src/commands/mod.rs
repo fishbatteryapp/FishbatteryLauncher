@@ -6,3 +6,4 @@ pub mod playit;
 pub mod runtime_ops;
 pub mod system_health;
 pub mod maintenance;
+pub mod oauth_loopback;

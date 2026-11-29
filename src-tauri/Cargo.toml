@@ -29,7 +29,7 @@ tar = "0.4"
 tauri = { version = "2.10", features = [] }
 tauri-plugin-updater = "2.9"
 thiserror = "2"
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "process", "sync", "time"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "process", "sync", "time", "net", "io-util"] }
 tokio-util = { version = "0.7", features = ["io"] }
 url = "2"
 urlencoding = "2"
