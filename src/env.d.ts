@@ -389,7 +389,22 @@ declare global {
         overwriteExisting?: boolean;
       }) => Promise<{
         downloadedBytes: number;
+        backupPath: string | null;
       }>;
+      cloudWorldSyncListVersions: (syncWorldId: string) => Promise<{
+        previousVersionsPerWorld: number;
+        versions: Array<{ id: string; uploadedAt: number; compressedSizeBytes: number; worldName: string }>;
+      }>;
+      cloudWorldSyncDownloadVersion: (payload: {
+        syncWorldId: string;
+        versionId: string;
+        instanceId: string;
+        worldId: string;
+      }) => Promise<{ downloadedBytes: number; backupPath: string | null }>;
+      cloudWorldSyncRestoreVersion: (
+        syncWorldId: string,
+        versionId: string
+      ) => Promise<{ message: string; summary: any }>;
       playitExchangeSetupCode: (code: string) => Promise<{
         ok: true;
         linked: boolean;
