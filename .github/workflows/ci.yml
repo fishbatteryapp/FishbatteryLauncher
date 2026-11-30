@@ -55,7 +55,7 @@ jobs:
       # resource folders exist.
       - name: Create placeholder resource folders
         shell: bash
-        run: mkdir -p src-tauri/resources/runtime src-tauri/resources/msmc-runtime src-tauri/resources/secrets
+        run: mkdir -p src-tauri/resources/runtime src-tauri/resources/msmc-runtime
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable

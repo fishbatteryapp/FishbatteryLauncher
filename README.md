@@ -97,14 +97,13 @@ Runtime/backend (optional overrides):
 - `FISHBATTERY_UPDATER_PUBKEY` (or `TAURI_UPDATER_PUBKEY`)
 - `FISHBATTERY_UPDATER_ENDPOINT_STABLE` / `FISHBATTERY_UPDATER_ENDPOINT_BETA`
 
-CurseForge provider key:
+CurseForge:
 
-- `FISHBATTERY_CURSEFORGE_API_KEY`, or
-- local file `secrets/curseforge-api-key.txt`
-
-For packaged CI releases, the workflow materializes:
-
-- `src-tauri/resources/secrets/curseforge-api-key.txt`
+- The launcher reaches CurseForge through the Fishbattery API's `/v1/curseforge` proxy, which
+  adds the CurseForge API key on the server (`CURSEFORGE_API_KEY` in fishbattery-auth-api).
+  No key ships inside the app.
+- For local development you can set `FISHBATTERY_CURSEFORGE_API_KEY` to call CurseForge
+  directly with your own key.
 
 ## Releases
 

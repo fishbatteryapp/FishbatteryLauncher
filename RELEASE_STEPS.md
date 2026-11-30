@@ -26,7 +26,7 @@ Environment name: `release`
 - `AZURE_SUBSCRIPTION_ID`
 - `TAURI_SIGNING_PRIVATE_KEY`
 - `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`
-- `FISHBATTERY_CURSEFORGE_API_KEY` (required for CurseForge browse/install in distributed builds)
+- (No CurseForge key here any more: set `CURSEFORGE_API_KEY` on the Fishbattery API server instead. The launcher uses the API's `/v1/curseforge` proxy, so the key never ships in the app.)
 - `DISCORD_WEBHOOK_URL` (optional if you want release notes/changelog posted to Discord after publish)
 - `APPLE_CERTIFICATE` (optional, for macOS code signing)
 - `APPLE_CERTIFICATE_PASSWORD` (optional, for macOS code signing)

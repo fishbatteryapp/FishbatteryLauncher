@@ -8,6 +8,7 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
+#[cfg_attr(test, allow(dead_code))]
 const SERVICE: &str = "app.fishbattery.launcher";
 
 /// Set after the first failure so a missing credential store is only reported once.

@@ -26,7 +26,6 @@ jobs:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       CSC_IDENTITY_AUTO_DISCOVERY: "false"
-      FISHBATTERY_CURSEFORGE_API_KEY: ${{ secrets.FISHBATTERY_CURSEFORGE_API_KEY }}
       DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
       FISHBATTERY_UPDATER_PUBKEY: ${{ vars.FISHBATTERY_UPDATER_PUBKEY }}
       FISHBATTERY_UPDATER_ENDPOINT_STABLE: ${{ vars.FISHBATTERY_UPDATER_ENDPOINT_STABLE }}
@@ -48,16 +47,6 @@ jobs:
 
       - name: Install frontend dependencies (Tauri)
         run: npm ci
-
-      - name: Materialize CurseForge API key resource
-        shell: bash
-        run: |
-          if [ -z "${FISHBATTERY_CURSEFORGE_API_KEY}" ]; then
-            echo "Missing required secret: FISHBATTERY_CURSEFORGE_API_KEY"
-            exit 1
-          fi
-          mkdir -p src-tauri/resources/secrets
-          printf '%s' "${FISHBATTERY_CURSEFORGE_API_KEY}" > src-tauri/resources/secrets/curseforge-api-key.txt
 
       - name: Stage bundled launcher runtimes
         run: npm run prepare:tauri-resources
@@ -388,7 +377,6 @@ jobs:
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      FISHBATTERY_CURSEFORGE_API_KEY: ${{ secrets.FISHBATTERY_CURSEFORGE_API_KEY }}
       FISHBATTERY_UPDATER_PUBKEY: ${{ vars.FISHBATTERY_UPDATER_PUBKEY }}
       FISHBATTERY_UPDATER_ENDPOINT_STABLE: ${{ vars.FISHBATTERY_UPDATER_ENDPOINT_STABLE }}
       FISHBATTERY_UPDATER_ENDPOINT_BETA: ${{ vars.FISHBATTERY_UPDATER_ENDPOINT_BETA }}
@@ -415,16 +403,6 @@ jobs:
 
       - name: Install frontend dependencies (Tauri)
         run: npm ci
-
-      - name: Materialize CurseForge API key resource
-        shell: bash
-        run: |
-          if [ -z "${FISHBATTERY_CURSEFORGE_API_KEY}" ]; then
-            echo "Missing required secret: FISHBATTERY_CURSEFORGE_API_KEY"
-            exit 1
-          fi
-          mkdir -p src-tauri/resources/secrets
-          printf '%s' "${FISHBATTERY_CURSEFORGE_API_KEY}" > src-tauri/resources/secrets/curseforge-api-key.txt
 
       - name: Stage bundled launcher runtimes
         run: npm run prepare:tauri-resources
