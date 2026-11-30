@@ -104,7 +104,7 @@ import { appendLog, logLinesForInstance, renderDebugLogsVisibility, renderLaunch
 import { applyActionButtonIcons, bootLauncher, forceRevealStartupShell, guarded, queueTopbarDragMove, saveUiPreferences, setGlobalActionBusy, setStartupProgress, setStatus, setView, stopTopbarDrag, syncWindowMaxButtonState } from "./features/core";
 import { applyCreateFlowButtonIcons, applyInstancePreset, buildInstanceOriginPatch, closeModal, ensureFabricApiForFabricInstance, ensureRunningStatusPoll, fillCreateVersionOptions, getEffectiveRuntimeLoader, getIconPreviewLayout, getInstanceDisplayLoader, getLaunchContextInstanceId, getPersistedDisplayLoader, getPreferredInstanceId, getSelectedIconTransformPayload, getSelectedInstance, launchForInstance, openCreateInstanceModal, optimizeActiveModalInstance, quickLaunchLatestVanillaClient, refreshEditedInstanceWorkspace, refreshPresetDropdownAvailability, renderCreateFilterButtons, renderIconTransformUi, renderInstanceInstalledList, renderInstancePage, renderInstances, renderModalInstanceSyncToggle, resetSelectedIconTransform, restoreActiveModalOptimization, runInstanceModrinthContentSearch, setActiveInstanceContentMenu, setCreateFlowStage, setCreateSource, setIconPreviewSource, setInstanceContentFilter, setInstanceLaunchPending, setInstanceTab, setInstanceUploadMenuOpen, setLibrarySurface, setModalTab, updateCreateLoaderUi, updateTopbarRunningPill, withModalProgress } from "./features/instances";
 import { applyNativeWindowSettings, applySettingsToDom, applyUiPreferencesFromSettings, getSettings, renderSettingsPanels, setSettings, setSettingsTab, syncUpdaterBusyBanner } from "./features/settings";
-import { buildModUpdateSummary, pickAndAdd, renderInstanceMods, renderLocalContent, runInstanceModrinthModsSearch, runTrackedInstall } from "./features/content";
+import { buildModUpdateSummary, pickAndAdd, renderCompatibilityGuidance, renderInstanceMods, renderLocalContent, runInstanceModrinthModsSearch, runTrackedInstall } from "./features/content";
 import { disablePlayitAutoTunnelForInstance, findPreferredServerTarget, handleDetectedLanPort, importSelectedExternalProfile, isPlayitLanWorldClosedLog, parsePlayitLanPortFromLog, refreshExternalProfiles, renderServerEntries, resetPlayitAutoTunnelState } from "./features/multiplayer";
 import { renderAccounts } from "./features/accounts";
 import { renderInstanceWorldsPage, setInstanceWorldsFilter } from "./features/worldsSync";
@@ -1495,8 +1495,7 @@ modalUpdateMods.onclick = () =>
       if (bridgeUpdated) {
         appendLog("[mods] Smart update: bridge updated; no catalog mod updates found.");
         await renderInstanceMods(inst.id);
-        const v = await backend.modsValidate(inst.id);
-        renderCompatibilityState(v);
+        await renderCompatibilityGuidance(inst.id);
         alert("Cape bridge updated to latest. No other mod updates available.");
         return;
       }
