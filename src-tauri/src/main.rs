@@ -6,6 +6,7 @@ mod error;
 mod events;
 mod logs;
 mod playtime;
+mod secrets;
 mod state;
 
 use tauri::Manager;

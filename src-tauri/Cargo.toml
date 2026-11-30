@@ -16,6 +16,9 @@ base64 = "0.22"
 chrono = "0.4"
 flate2 = "1"
 futures-util = "0.3"
+# OS credential store for account tokens (Windows Credential Manager, macOS Keychain,
+# Linux Secret Service).
+keyring = { version = "3.6", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"] }
 http-body = "1"
 http-body-util = "0.1"
 reqwest = { version = "0.12", default-features = false, features = ["json", "multipart", "rustls-tls"] }
