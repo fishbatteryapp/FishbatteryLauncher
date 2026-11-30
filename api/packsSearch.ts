@@ -88,9 +88,8 @@ const FALLBACK_CATALOG: ProviderPack[] = [
 ];
 
 async function fetchJson<T>(url: string): Promise<T> {
-  const res = await fetch(url, {
-    headers: { "User-Agent": "FishbatteryLauncher/0.2.1" }
-  });
+  // A webview's fetch cannot set User-Agent (the browser drops it), so none is sent here.
+  const res = await fetch(url);
   if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
   return (await res.json()) as T;
 }

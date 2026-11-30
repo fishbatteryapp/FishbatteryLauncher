@@ -559,7 +559,7 @@ async fn fetch_avatar_to_cache(path: &Path, id: &str, username: &str) -> AppResu
     for url in urls {
         let res = match client
             .get(&url)
-            .header("User-Agent", "FishbatteryLauncher/0.2.1")
+            .header("User-Agent", crate::LAUNCHER_USER_AGENT)
             .send()
             .await
         {
@@ -1110,7 +1110,7 @@ async fn fetch_cape_catalog_payload(app: &tauri::AppHandle) -> AppResult<serde_j
                 reqwest::header::AUTHORIZATION,
                 format!("Bearer {access_token}"),
             )
-            .header("User-Agent", "FishbatteryLauncher/0.4.4")
+            .header("User-Agent", crate::LAUNCHER_USER_AGENT)
             .header(reqwest::header::ACCEPT, "application/json")
             .header(reqwest::header::CACHE_CONTROL, no_cache_value)
             .header(reqwest::header::PRAGMA, "no-cache")
@@ -1137,7 +1137,7 @@ async fn fetch_cape_catalog_payload(app: &tauri::AppHandle) -> AppResult<serde_j
     let public_payload = {
         let response = client
             .get(public_url)
-            .header("User-Agent", "FishbatteryLauncher/0.4.4")
+            .header("User-Agent", crate::LAUNCHER_USER_AGENT)
             .header(reqwest::header::ACCEPT, "application/json")
             .header(reqwest::header::CACHE_CONTROL, no_cache_value)
             .header(reqwest::header::PRAGMA, "no-cache")
@@ -1169,7 +1169,7 @@ async fn to_data_url_if_remote(client: &reqwest::Client, source: &str, file_name
     }
     let res = match client
         .get(src)
-        .header("User-Agent", "FishbatteryLauncher/0.4.4")
+        .header("User-Agent", crate::LAUNCHER_USER_AGENT)
         .send()
         .await
     {
@@ -1338,7 +1338,7 @@ async fn ensure_cached_cape_file(item: &LocalCapeItem) -> Option<PathBuf> {
             let client = reqwest::Client::new();
             if let Ok(res) = client
                 .get(url)
-                .header("User-Agent", "FishbatteryLauncher/0.4.4")
+                .header("User-Agent", crate::LAUNCHER_USER_AGENT)
                 .send()
                 .await
             {
@@ -1381,7 +1381,7 @@ async fn fetch_remote_selected_cape_id(app: &tauri::AppHandle) -> AppResult<Opti
             format!("Bearer {access_token}"),
         )
         .header(reqwest::header::ACCEPT, "application/json")
-        .header("User-Agent", "FishbatteryLauncher/0.4.4")
+        .header("User-Agent", crate::LAUNCHER_USER_AGENT)
         .send()
         .await
         .map_err(into_error)?;
@@ -1431,7 +1431,7 @@ async fn persist_remote_selected_cape_id(
             format!("Bearer {access_token}"),
         )
         .header(reqwest::header::ACCEPT, "application/json")
-        .header("User-Agent", "FishbatteryLauncher/0.4.4")
+        .header("User-Agent", crate::LAUNCHER_USER_AGENT)
         .json(&body)
         .send()
         .await
@@ -1974,7 +1974,7 @@ async fn fetch_preview_data_url(client: &reqwest::Client, target: &str) -> Optio
     }
     let res = client
         .get(url)
-        .header("User-Agent", "FishbatteryLauncher/0.2.2")
+        .header("User-Agent", crate::LAUNCHER_USER_AGENT)
         .send()
         .await
         .ok()?;
@@ -2001,7 +2001,7 @@ async fn fetch_minecraft_profile(
     let res = client
         .get("https://api.minecraftservices.com/minecraft/profile")
         .header(reqwest::header::AUTHORIZATION, format!("Bearer {token}"))
-        .header("User-Agent", "FishbatteryLauncher/0.2.2")
+        .header("User-Agent", crate::LAUNCHER_USER_AGENT)
         .send()
         .await
         .map_err(into_error)?;
@@ -2106,7 +2106,7 @@ pub async fn capes_set_official_active(
         let mut res = client
             .put(endpoint)
             .header(reqwest::header::AUTHORIZATION, format!("Bearer {token}"))
-            .header("User-Agent", "FishbatteryLauncher/0.2.2")
+            .header("User-Agent", crate::LAUNCHER_USER_AGENT)
             .json(&payload)
             .send()
             .await
@@ -2117,7 +2117,7 @@ pub async fn capes_set_official_active(
             res = client
                 .post(endpoint)
                 .header(reqwest::header::AUTHORIZATION, format!("Bearer {token}"))
-                .header("User-Agent", "FishbatteryLauncher/0.2.2")
+                .header("User-Agent", crate::LAUNCHER_USER_AGENT)
                 .json(&payload)
                 .send()
                 .await
@@ -2128,7 +2128,7 @@ pub async fn capes_set_official_active(
         client
             .delete(endpoint)
             .header(reqwest::header::AUTHORIZATION, format!("Bearer {token}"))
-            .header("User-Agent", "FishbatteryLauncher/0.2.2")
+            .header("User-Agent", crate::LAUNCHER_USER_AGENT)
             .send()
             .await
             .map_err(into_error)?
@@ -2177,7 +2177,7 @@ pub async fn skins_set_official_active(
     let mut res = client
         .put(endpoint)
         .header(reqwest::header::AUTHORIZATION, format!("Bearer {token}"))
-        .header("User-Agent", "FishbatteryLauncher/0.2.2")
+        .header("User-Agent", crate::LAUNCHER_USER_AGENT)
         .json(&payload)
         .send()
         .await
@@ -2187,7 +2187,7 @@ pub async fn skins_set_official_active(
         res = client
             .post(endpoint)
             .header(reqwest::header::AUTHORIZATION, format!("Bearer {token}"))
-            .header("User-Agent", "FishbatteryLauncher/0.2.2")
+            .header("User-Agent", crate::LAUNCHER_USER_AGENT)
             .json(&payload)
             .send()
             .await
@@ -2259,7 +2259,7 @@ pub async fn skins_upload_official(
     let res = client
         .post("https://api.minecraftservices.com/minecraft/profile/skins")
         .header(reqwest::header::AUTHORIZATION, format!("Bearer {token}"))
-        .header("User-Agent", "FishbatteryLauncher/0.2.2")
+        .header("User-Agent", crate::LAUNCHER_USER_AGENT)
         .multipart(form)
         .send()
         .await
@@ -2470,7 +2470,7 @@ pub async fn link_minecraft_profile_for_shared_capes(
     let client = reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(10))
         .timeout(Duration::from_secs(20))
-        .user_agent("FishbatteryLauncher")
+        .user_agent(crate::LAUNCHER_USER_AGENT)
         .build()
         .map_err(into_error)?;
     prove_profile_ownership(

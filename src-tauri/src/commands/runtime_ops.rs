@@ -27,7 +27,7 @@ use crate::error::{into_error, AppResult};
 const ICON_EXTS: [&str; 8] = [
     ".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".svg", ".avif",
 ];
-const MODRINTH_USER_AGENT: &str = concat!("FishbatteryLauncher/", env!("CARGO_PKG_VERSION"));
+const MODRINTH_USER_AGENT: &str = crate::LAUNCHER_USER_AGENT;
 const MOD_CATALOG: [(&str, &str, bool, &str); 61] = [
     ("fabric-api", "Fabric API", false, "P7dR8mSH"),
     ("sodium", "Sodium", false, "AANobbMI"),
@@ -6439,7 +6439,7 @@ pub async fn mods_sync_bridge(
     let client = reqwest::Client::new();
     let mut req = client
         .get(api_url)
-        .header("User-Agent", "FishbatteryLauncher/1.0")
+        .header("User-Agent", crate::LAUNCHER_USER_AGENT)
         .header("Accept", "application/vnd.github+json");
     if let Ok(token) = std::env::var("GITHUB_TOKEN") {
         let t = token.trim().to_string();
@@ -6539,7 +6539,7 @@ pub async fn mods_sync_bridge(
     let tmp_path = out_path.with_extension("jar.partial");
     let mut download_req = client
         .get(download_url)
-        .header("User-Agent", "FishbatteryLauncher/1.0");
+        .header("User-Agent", crate::LAUNCHER_USER_AGENT);
     if let Ok(token) = std::env::var("GITHUB_TOKEN") {
         let t = token.trim().to_string();
         if !t.is_empty() {
