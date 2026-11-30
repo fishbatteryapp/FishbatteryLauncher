@@ -10,6 +10,7 @@
 import "./index.css";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { backend } from "@/compat";
+import { getLauncherAccountApiBase } from "@/api/launcherAccount";
 import { CATALOG } from "../shared/modrinthCatalog";
 import { PACK_CATALOG } from "../shared/modrinthPackCatalog";
 import defaultSkinSteve from "./default-skins/steve.png";
@@ -915,7 +916,22 @@ type SponsoredFeedAd = {
 };
 
 const ADS_API_BASE_PRIMARY = "https://fishbattery-auth-api-production.up.railway.app";
-const ADS_API_BASES = ["http://localhost:3000", ADS_API_BASE_PRIMARY];
+// Ads come only from the Fishbattery API (the configured account API, then the direct Railway
+// address). A local API on localhost:3000 is tried in development builds only: in a release it
+// would let any program on the player's PC listening on that port fill the ad slot.
+const ADS_API_BASES = [
+  ...(import.meta.env.DEV ? ["http://localhost:3000"] : []),
+  getLauncherAccountApiBase() || "",
+  ADS_API_BASE_PRIMARY
+].filter((v, i, a) => !!v && a.indexOf(v) === i);
+
+// The last base that answered, but only if it is still one of the allowed ones (older versions
+// could have remembered http://localhost:3000).
+function adsApiBases(): string[] {
+  const resolved = String(localStorage.getItem("fishbattery.apiBaseResolved") || "").trim();
+  const first = ADS_API_BASES.includes(resolved) ? [resolved] : [];
+  return [...first, ...ADS_API_BASES].filter((v, i, a) => a.indexOf(v) === i);
+}
 const LAUNCHER_AD_PLACEMENT = "launcher-sidebar";
 const DISCORD_INVITE_URL = "https://discord.gg/yT5zRsRXsf";
 const AD_PRIVACY_URL = "https://fishbattery.app/privacy";
@@ -3345,8 +3361,7 @@ async function shouldHideSponsoredBanner() {
 // Load sponsored banners from feed.
 async function loadSponsoredBannersFromFeed() {
   const previousId = String(sponsoredCurrentEntry?.id || "").trim();
-  const resolved = String(localStorage.getItem("fishbattery.apiBaseResolved") || "").trim();
-  const apiBases = [resolved, ...ADS_API_BASES].filter((v, i, a) => !!v && a.indexOf(v) === i);
+  const apiBases = adsApiBases();
   const seen = new Set<string>();
   for (const base of apiBases) {
     try {
@@ -3423,8 +3438,7 @@ function getAdEventSessionId(): string {
 async function postLauncherAdEvent(eventType: "impression" | "click", campaignId: string) {
   const id = String(campaignId || "").trim().toLowerCase();
   if (!id) return;
-  const resolved = String(localStorage.getItem("fishbattery.apiBaseResolved") || "").trim();
-  const apiBases = [resolved, ...ADS_API_BASES].filter((v, i, a) => !!v && a.indexOf(v) === i);
+  const apiBases = adsApiBases();
   const payload = {
     eventType,
     campaignId: id,

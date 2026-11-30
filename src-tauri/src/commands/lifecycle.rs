@@ -512,7 +512,7 @@ async fn ensure_java_major_runtime_available(
         .map_err(into_error)?;
     let bytes = client
         .get(url)
-        .header("user-agent", "FishbatteryLauncher/0.2.1")
+        .header("user-agent", crate::LAUNCHER_USER_AGENT)
         .send()
         .await
         .map_err(into_error)?
@@ -757,7 +757,7 @@ async fn ensure_intel_java_runtime(
         .map_err(into_error)?;
     let bytes = client
         .get(url)
-        .header("user-agent", "FishbatteryLauncher")
+        .header("user-agent", crate::LAUNCHER_USER_AGENT)
         .send()
         .await
         .map_err(into_error)?
@@ -2172,7 +2172,7 @@ fn load_profile_recursive(
     }
 }
 
-const LAUNCHER_USER_AGENT: &str = concat!("FishbatteryLauncher/", env!("CARGO_PKG_VERSION"));
+use crate::LAUNCHER_USER_AGENT;
 
 fn display_name(path: &Path) -> String {
     path.file_name()
@@ -2565,7 +2565,7 @@ async fn install_quilt_profile(
     );
     let profile = reqwest::Client::new()
         .get(profile_url)
-        .header("user-agent", "FishbatteryLauncher/0.2.1")
+        .header("user-agent", crate::LAUNCHER_USER_AGENT)
         .send()
         .await
         .map_err(into_error)?
@@ -3538,7 +3538,7 @@ async fn launch_in_scope(
         natives_dir.to_string_lossy().to_string(),
     );
     vars.insert("${launcher_name}", "Fishbattery".to_string());
-    vars.insert("${launcher_version}", "0.2.1".to_string());
+    vars.insert("${launcher_version}", env!("CARGO_PKG_VERSION").to_string());
     vars.insert("${classpath_separator}", cp_sep.to_string());
     vars.insert("${classpath}", classpath.clone());
     vars.insert("${auth_xuid}", auth_xuid);

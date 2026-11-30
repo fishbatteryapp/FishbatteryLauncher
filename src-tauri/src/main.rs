@@ -9,6 +9,9 @@ mod playtime;
 mod secrets;
 mod state;
 
+/// User-Agent for every HTTP request the launcher makes, with the real app version.
+pub const LAUNCHER_USER_AGENT: &str = concat!("FishbatteryLauncher/", env!("CARGO_PKG_VERSION"));
+
 use tauri::Manager;
 
 fn main() {
