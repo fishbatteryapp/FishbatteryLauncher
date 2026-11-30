@@ -264,3 +264,17 @@ export const createFilterSnapshots = $("createFilterSnapshots");
 export const createLoaderType = $("createLoaderType") as HTMLSelectElement;
 export const createLoaderVersion = $("createLoaderVersion") as HTMLInputElement;
 export const createLoaderHint = $("createLoaderHint");
+
+// Element handles that may be missing (older layouts), looked up the same way as before.
+export const pickEl = (...ids: string[]) => ids.map((id) => document.getElementById(id)).find(Boolean) as HTMLElement | null;
+export const librarySummaryCards = document.getElementById("librarySummaryCards") as HTMLDivElement | null;
+export const instanceBreadcrumbs = document.getElementById("instanceBreadcrumbs") as HTMLElement | null;
+export const btnJoinPreferred = document.getElementById("btnJoinPreferred") as HTMLButtonElement | null;
+export const settingsPanelShell = viewSettings?.querySelector(".settingsPanel") as HTMLElement | null;
+export const modalTabGeneral = pickEl("modalTabGeneral");
+export const modalTabInstalled = pickEl("modalTabInstalled", "modalTabMods");
+export const modalTabDiscover = pickEl("modalTabDiscover", "modalTabPacks", "modalTabImport");
+export const modalPanelGeneral = pickEl("modalPanelGeneral");
+export const modalPanelInstalled = pickEl("modalPanelInstalled", "modalPanelMods");
+export const modalPanelDiscover = pickEl("modalPanelDiscover", "modalPanelPacks", "modalPanelImport");
+export const modalInstalledHint = pickEl("modalInstalledHint", "modalModsHint");
