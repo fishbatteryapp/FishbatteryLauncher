@@ -32,8 +32,7 @@
     "active": true,
     "createUpdaterArtifacts": true,
     "resources": [
-      "resources/runtime",
-      "resources/msmc-runtime"
+      "resources/runtime"
     ],
     "icon": [
       "icons/32x32.png",

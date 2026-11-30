@@ -51,11 +51,11 @@ jobs:
       - name: Build frontend
         run: npm run build
 
-      # Tests don't need the bundled Java/Node runtimes, but tauri-build checks that the
-      # resource folders exist.
+      # Tests don't need the bundled Java runtimes, but tauri-build checks that the resource
+      # folder exists.
       - name: Create placeholder resource folders
         shell: bash
-        run: mkdir -p src-tauri/resources/runtime src-tauri/resources/msmc-runtime
+        run: mkdir -p src-tauri/resources/runtime
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable

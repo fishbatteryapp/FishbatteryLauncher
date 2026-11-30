@@ -58,7 +58,6 @@ jobs:
           test -f src-tauri/resources/runtime/java17/bin/java.exe
           test -f src-tauri/resources/runtime/java21/bin/java.exe
           test -f src-tauri/resources/runtime/java25/bin/java.exe
-          test -f src-tauri/resources/msmc-runtime/bin/node.exe
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
@@ -416,7 +415,6 @@ jobs:
             test -x "src-tauri/resources/runtime/java${major}/bin/java"
             "src-tauri/resources/runtime/java${major}/bin/java" -version 2>&1 | head -1
           done
-          test -x src-tauri/resources/msmc-runtime/bin/node
 
       # Apple code signing + notarization is optional: without these secrets the macOS app is
       # unsigned and users have to allow it in System Settings > Privacy & Security on first

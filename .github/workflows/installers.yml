@@ -9,7 +9,7 @@ on:
     paths:
       - "src-tauri/tauri.conf.json"
       - "src-tauri/Cargo.toml"
-      - "scripts/prepare-msmc-runtime.mjs"
+      - "scripts/prepare-runtimes.mjs"
       - ".github/workflows/installers.yml"
       - ".github/workflows/release.yml"
   workflow_dispatch:
@@ -52,7 +52,7 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
 
-      - name: Stage bundled runtimes (Java 8/17/21/25 on macOS + Node)
+      - name: Stage bundled runtimes (Java 8/17/21/25 on macOS)
         run: npm run prepare:tauri-resources
 
       - name: Check the bundled runtimes run on this platform
@@ -65,8 +65,6 @@ jobs:
             test -x "$java" || { echo "::error::missing or not executable: $java"; exit 1; }
             "$java" -version 2>&1 | head -1
           done
-          test -x src-tauri/resources/msmc-runtime/bin/node
-          src-tauri/resources/msmc-runtime/bin/node --version
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
@@ -88,12 +86,11 @@ jobs:
             app=$(ls -d "$bundle"/macos/*.app | head -1)
             java=$(find "$app/Contents/Resources" -path '*runtime/java17/bin/java' | head -1)
           else
-            # Linux bundles no Java; check the packaged launcher and its Node runtime instead.
+            # Linux bundles no Java; check the packaged launcher binary instead.
             deb=$(ls "$bundle"/deb/*.deb | head -1)
             mkdir -p /tmp/deb && dpkg-deb -x "$deb" /tmp/deb
-            node=$(find /tmp/deb -path '*msmc-runtime/bin/node' | head -1)
-            echo "Bundled node: $node"
-            test -n "$node" && test -x "$node" && "$node" --version
+            ls -la /tmp/deb/usr/bin
+            test -n "$(find /tmp/deb/usr/bin -type f -perm -u+x | head -1)"
             test -n "$(ls "$bundle"/appimage/*.AppImage)"
             exit 0
           fi
