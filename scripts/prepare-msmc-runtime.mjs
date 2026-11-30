@@ -108,15 +108,11 @@ function hostRuntimeMatrix() {
     ];
   }
 
-  if (process.platform === "linux" && (process.arch === "x64" || process.arch === "arm64")) {
-    const arch = process.arch === "x64" ? "x64" : "aarch64";
-    return [8, 17, 21, 25].map((major) => ({
-      channel: `java${major}`,
-      archiveKind: "targz",
-      url: `https://api.adoptium.net/v3/binary/latest/${major}/ga/linux/${arch}/jre/hotspot/normal/eclipse`,
-      localPattern: new RegExp(`^OpenJDK${major}U-.*_${arch}_linux_`, "i")
-    }));
-  }
+  // Linux: no bundled Java. The AppImage packager (linuxdeploy) resolves the dependencies of
+  // every bundled native library and fails on the JRE's (e.g. libmanagement_agent.so ->
+  // libjvm.so), and it would also rewrite the JRE's libraries. The launcher instead downloads
+  // the Java version an instance needs on first launch (see java*_download_spec in
+  // lifecycle.rs), which also keeps the AppImage ~200 MB smaller.
 
   return [];
 }
@@ -154,11 +150,39 @@ async function findJavaHome(rootDir) {
   return null;
 }
 
+async function findDanglingSymlinks(root) {
+  const out = [];
+  const queue = [root];
+  while (queue.length) {
+    const dir = queue.shift();
+    for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isSymbolicLink()) {
+        try {
+          await fs.stat(full);
+        } catch {
+          out.push(path.relative(root, full));
+        }
+      } else if (entry.isDirectory()) {
+        queue.push(full);
+      }
+    }
+  }
+  return out;
+}
+
 async function copyJavaHome(javaHome, channel) {
   const dest = path.join(DEST_BUNDLED_RUNTIME, channel);
   await fs.rm(dest, { recursive: true, force: true });
   await fs.mkdir(path.dirname(dest), { recursive: true });
-  await fs.cp(javaHome, dest, { recursive: true });
+  // dereference: JDK/JRE archives contain relative symlinks (e.g. legal/*). fs.cp would rewrite
+  // them as absolute links into the temporary extract folder, which is deleted afterwards, and
+  // the Tauri bundler rejects dangling links. Copy the files they point to instead.
+  await fs.cp(javaHome, dest, { recursive: true, dereference: true });
+  const dangling = await findDanglingSymlinks(dest);
+  if (dangling.length) {
+    throw new Error(`Bundled ${channel} runtime has broken symlinks: ${dangling.slice(0, 5).join(", ")}`);
+  }
   console.log(`Included bundled ${channel} runtime from ${javaHome}`);
 }
 

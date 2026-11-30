@@ -22,21 +22,22 @@ const PLAYIT_AGENT_START_WAIT_MS: u64 = 1_200;
 const PLAYIT_ALLOC_WAIT_ATTEMPTS: usize = 10;
 const PLAYIT_ALLOC_WAIT_MS: u64 = 1_500;
 
-#[cfg(all(target_os = "windows", target_arch = "x86_64"))]
-const PLAYIT_AGENT_DOWNLOAD_URL: &str =
-    "https://github.com/playit-cloud/playit-agent/releases/latest/download/playit-windows-x86_64-signed.exe";
-#[cfg(all(target_os = "windows", target_arch = "x86"))]
-const PLAYIT_AGENT_DOWNLOAD_URL: &str =
-    "https://github.com/playit-cloud/playit-agent/releases/latest/download/playit-windows-x86-signed.exe";
-#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-const PLAYIT_AGENT_DOWNLOAD_URL: &str =
-    "https://github.com/playit-cloud/playit-agent/releases/latest/download/playit-linux-amd64";
-#[cfg(all(target_os = "linux", target_arch = "aarch64"))]
-const PLAYIT_AGENT_DOWNLOAD_URL: &str =
-    "https://github.com/playit-cloud/playit-agent/releases/latest/download/playit-linux-aarch64";
-#[cfg(all(target_os = "linux", target_arch = "arm"))]
-const PLAYIT_AGENT_DOWNLOAD_URL: &str =
-    "https://github.com/playit-cloud/playit-agent/releases/latest/download/playit-linux-armv7";
+/// Where to download the Playit agent for this platform. Playit publishes no macOS agent
+/// binary, so the tunnel is unavailable there (and on other unlisted platforms).
+fn playit_agent_download_url() -> Option<&'static str> {
+    #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
+    return Some("https://github.com/playit-cloud/playit-agent/releases/latest/download/playit-windows-x86_64-signed.exe");
+    #[cfg(all(target_os = "windows", target_arch = "x86"))]
+    return Some("https://github.com/playit-cloud/playit-agent/releases/latest/download/playit-windows-x86-signed.exe");
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    return Some("https://github.com/playit-cloud/playit-agent/releases/latest/download/playit-linux-amd64");
+    #[cfg(all(target_os = "linux", target_arch = "aarch64"))]
+    return Some("https://github.com/playit-cloud/playit-agent/releases/latest/download/playit-linux-aarch64");
+    #[cfg(all(target_os = "linux", target_arch = "arm"))]
+    return Some("https://github.com/playit-cloud/playit-agent/releases/latest/download/playit-linux-armv7");
+    #[allow(unreachable_code)]
+    None
+}
 
 #[cfg(target_os = "windows")]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -634,6 +635,9 @@ async fn ensure_playit_agent_binary(app: &tauri::AppHandle) -> AppResult<PathBuf
         return Ok(path);
     }
 
+    let download_url = playit_agent_download_url().ok_or_else(|| {
+        "Playit tunnels are not available on this platform yet (Playit publishes no agent for it).".to_string()
+    })?;
     let runtime_dir = playit_runtime_dir(app)?;
     fs::create_dir_all(&runtime_dir).map_err(into_error)?;
     logs::append_line(app, "[playit] Downloading managed Playit agent runtime");
@@ -641,7 +645,7 @@ async fn ensure_playit_agent_binary(app: &tauri::AppHandle) -> AppResult<PathBuf
     let bytes = reqwest::Client::builder()
         .build()
         .unwrap_or_else(|_| reqwest::Client::new())
-        .get(PLAYIT_AGENT_DOWNLOAD_URL)
+        .get(download_url)
         .send()
         .await
         .map_err(into_error)?
