@@ -24,6 +24,9 @@ pub struct StoredAccount {
     pub msmc_refresh_token: Option<String>,
     #[serde(rename = "addedAt")]
     pub added_at: u64,
+    /// The tokens above live in the OS credential store, not in accounts.json.
+    #[serde(default, rename = "tokensInKeychain", skip_serializing_if = "std::ops::Not::not")]
+    pub tokens_in_keychain: bool,
 }
 
 const DEVICE_AUTH_CLIENT_ID: &str = "00000000441cc96b";
@@ -394,6 +397,8 @@ async fn add_account_via_device_code() -> AppResult<StoredAccount> {
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_millis() as u64)
             .unwrap_or(0),
+
+        tokens_in_keychain: false,
     })
 }
 
@@ -590,18 +595,139 @@ async fn fetch_avatar_to_cache(path: &Path, id: &str, username: &str) -> AppResu
 
 fn read_accounts_db(app: &tauri::AppHandle) -> AppResult<AccountsDb> {
     let path = accounts_db_path(app)?;
-    Ok(safe_read_json(
+    let on_disk: AccountsDb = safe_read_json(
         &path,
         AccountsDb {
             active_id: None,
             accounts: vec![],
         },
-    ))
+    );
+    let (db, has_plaintext_tokens) = hydrate_account_tokens(on_disk);
+    if has_plaintext_tokens {
+        // Accounts saved by older versions: move their tokens into the credential store now.
+        let _ = safe_write_json(&path, &account_tokens_to_keychain(&db));
+    }
+    Ok(db)
 }
 
 fn write_accounts_db(app: &tauri::AppHandle, db: &AccountsDb) -> AppResult<()> {
     let path = accounts_db_path(app)?;
-    safe_write_json(&path, db)
+    safe_write_json(&path, &account_tokens_to_keychain(db))
+}
+
+// ---- Account tokens in the OS credential store ------------------------------------------
+// accounts.json keeps the account list; each account's Microsoft refresh token and Minecraft
+// access token are stored in the OS credential store (see crate::secrets). Without a usable
+// store the tokens stay in the file, as before.
+
+fn msa_refresh_key(account_id: &str) -> String {
+    format!("msa-refresh:{account_id}")
+}
+
+fn minecraft_access_key(account_id: &str) -> String {
+    format!("mc-access:{account_id}")
+}
+
+fn minecraft_access_token_of(account: &StoredAccount) -> Option<String> {
+    account
+        .access_token
+        .clone()
+        .or_else(|| {
+            account
+                .mclc_auth
+                .get("access_token")
+                .and_then(|v| v.as_str())
+                .map(str::to_string)
+        })
+        .map(|t| t.trim().to_string())
+        .filter(|t| !t.is_empty())
+}
+
+fn strip_account_tokens(account: &mut StoredAccount) {
+    account.msmc_refresh_token = None;
+    account.access_token = None;
+    if let Some(auth) = account.mclc_auth.as_object_mut() {
+        auth.remove("access_token");
+        auth.remove("accessToken");
+    }
+}
+
+/// The copy of `db` that is written to disk: tokens moved to the credential store when possible.
+fn account_tokens_to_keychain(db: &AccountsDb) -> AccountsDb {
+    let mut out = db.clone();
+    for account in &mut out.accounts {
+        let refresh = account
+            .msmc_refresh_token
+            .clone()
+            .map(|t| t.trim().to_string())
+            .filter(|t| !t.is_empty());
+        let access = minecraft_access_token_of(account);
+        if refresh.is_none() && access.is_none() {
+            // Nothing in memory (e.g. the store could not be read this session): keep the flag
+            // so the tokens already in the store are not forgotten.
+            continue;
+        }
+        let stored = refresh
+            .as_deref()
+            .map_or(Ok(()), |t| crate::secrets::set(&msa_refresh_key(&account.id), t))
+            .and_then(|_| {
+                access
+                    .as_deref()
+                    .map_or(Ok(()), |t| crate::secrets::set(&minecraft_access_key(&account.id), t))
+            });
+        if stored.is_ok() {
+            strip_account_tokens(account);
+            account.tokens_in_keychain = true;
+        } else {
+            account.tokens_in_keychain = false;
+        }
+    }
+    out
+}
+
+/// Fill in tokens from the credential store. Also reports whether any account still has
+/// tokens in the file (saved by an older version, or while no store was available).
+fn hydrate_account_tokens(mut db: AccountsDb) -> (AccountsDb, bool) {
+    let mut has_plaintext = false;
+    for account in &mut db.accounts {
+        if !account.tokens_in_keychain {
+            if account.msmc_refresh_token.as_deref().is_some_and(|t| !t.trim().is_empty())
+                || minecraft_access_token_of(account).is_some()
+            {
+                has_plaintext = true;
+            }
+            continue;
+        }
+        if let Ok(Some(refresh)) = crate::secrets::get(&msa_refresh_key(&account.id)) {
+            account.msmc_refresh_token = Some(refresh);
+        }
+        if let Ok(Some(access)) = crate::secrets::get(&minecraft_access_key(&account.id)) {
+            account.access_token = Some(access.clone());
+            if let Some(auth) = account.mclc_auth.as_object_mut() {
+                auth.insert("access_token".to_string(), serde_json::Value::String(access));
+            }
+        }
+    }
+    (db, has_plaintext)
+}
+
+fn forget_account_tokens(account_id: &str) {
+    let _ = crate::secrets::delete(&msa_refresh_key(account_id));
+    let _ = crate::secrets::delete(&minecraft_access_key(account_id));
+}
+
+/// What the UI gets: the account list without any tokens.
+fn public_account(account: &StoredAccount) -> StoredAccount {
+    let mut out = account.clone();
+    strip_account_tokens(&mut out);
+    out
+}
+
+fn public_accounts_db(db: &AccountsDb) -> AccountsDb {
+    AccountsDb {
+        active_id: db.active_id.clone(),
+        accounts: db.accounts.iter().map(public_account).collect(),
+    }
 }
 
 fn selection_db_path(app: &tauri::AppHandle) -> AppResult<PathBuf> {
@@ -1338,7 +1464,7 @@ async fn persist_remote_selected_cape_id(
 
 #[command]
 pub fn accounts_list(app: tauri::AppHandle) -> AppResult<AccountsDb> {
-    read_accounts_db(&app)
+    read_accounts_db(&app).map(|db| public_accounts_db(&db))
 }
 
 #[command]
@@ -1374,7 +1500,7 @@ pub async fn accounts_add(app: tauri::AppHandle) -> AppResult<StoredAccount> {
     db.accounts.insert(0, account.clone());
     db.active_id = Some(account.id.clone());
     write_accounts_db(&app, &db)?;
-    Ok(account)
+    Ok(public_account(&account))
 }
 
 #[command]
@@ -1382,7 +1508,7 @@ pub fn accounts_set_active(app: tauri::AppHandle, id: Option<String>) -> AppResu
     let mut db = read_accounts_db(&app)?;
     db.active_id = id.map(|x| x.trim().to_string()).filter(|x| !x.is_empty());
     write_accounts_db(&app, &db)?;
-    Ok(db)
+    Ok(public_accounts_db(&db))
 }
 
 #[command]
@@ -1390,6 +1516,7 @@ pub fn accounts_remove(app: tauri::AppHandle, id: String) -> AppResult<()> {
     let mut db = read_accounts_db(&app)?;
     let target = id.trim().to_string();
     db.accounts.retain(|a| a.id != target);
+    forget_account_tokens(&target);
     if db.active_id.as_deref() == Some(target.as_str()) {
         db.active_id = db.accounts.first().map(|a| a.id.clone());
     }
@@ -1654,6 +1781,12 @@ pub async fn refresh_account_session(
         .trim()
         .to_string();
     if refresh_token.is_empty() {
+        if existing.tokens_in_keychain {
+            return Err(
+                "Could not read this account's sign-in from the system keychain. Unlock your keychain (or allow Fishbattery Launcher access to it) and try again, or remove and re-add the account."
+                    .to_string(),
+            );
+        }
         return Err(
             "Minecraft account is missing the Microsoft refresh token. Remove and re-add the account."
                 .to_string(),
@@ -1698,6 +1831,7 @@ pub async fn refresh_account_session(
         access_token: Some(minecraft.access_token),
         msmc_refresh_token: next_refresh_token,
         added_at: existing.added_at,
+        tokens_in_keychain: false,
     };
 
     db.accounts[index] = refreshed.clone();
@@ -2449,5 +2583,91 @@ mod shared_cape_tests {
         assert_eq!(sharing["enabled"], true);
         assert_eq!(sharing["minecraftProfiles"][0]["uuid"], uuid.as_str());
         assert_eq!(sharing["minecraftProfiles"][0]["name"], mc_name.as_str());
+    }
+}
+
+#[cfg(test)]
+mod keychain_tests {
+    use super::*;
+
+    fn account(id: &str) -> StoredAccount {
+        StoredAccount {
+            id: id.to_string(),
+            username: "Steve".into(),
+            mclc_auth: serde_json::json!({ "access_token": format!("mc-{id}"), "uuid": id, "name": "Steve" }),
+            access_token: Some(format!("mc-{id}")),
+            msmc_refresh_token: Some(format!("msa-{id}")),
+            added_at: 1,
+            tokens_in_keychain: false,
+        }
+    }
+
+    fn json(db: &AccountsDb) -> String {
+        serde_json::to_string(db).unwrap()
+    }
+
+    // One test, because the test credential store is shared and its availability is toggled.
+    #[test]
+    fn account_tokens_live_in_the_credential_store() {
+        let store = crate::secrets::backend::store();
+        store.lock().unwrap().available = true;
+
+        // An accounts.json written by an older version, with plaintext tokens.
+        let legacy = AccountsDb { active_id: Some("a1".into()), accounts: vec![account("a1"), account("a2")] };
+        let (hydrated, has_plaintext) = hydrate_account_tokens(legacy.clone());
+        assert!(has_plaintext, "old plaintext tokens are detected for migration");
+        assert_eq!(hydrated.accounts[0].msmc_refresh_token.as_deref(), Some("msa-a1"));
+
+        // What gets written to disk: no token anywhere in the file.
+        let disk = account_tokens_to_keychain(&hydrated);
+        let text = json(&disk);
+        for secret in ["msa-a1", "mc-a1", "msa-a2", "mc-a2"] {
+            assert!(!text.contains(secret), "{secret} must not be written to accounts.json: {text}");
+        }
+        assert!(disk.accounts.iter().all(|a| a.tokens_in_keychain));
+        assert_eq!(store.lock().unwrap().items.get("msa-refresh:a1").map(String::as_str), Some("msa-a1"));
+        assert_eq!(store.lock().unwrap().items.get("mc-access:a2").map(String::as_str), Some("mc-a2"));
+
+        // Reading it back restores the tokens for the launcher (and finds nothing to migrate).
+        let reread: AccountsDb = serde_json::from_str(&text).unwrap();
+        let (back, has_plaintext) = hydrate_account_tokens(reread);
+        assert!(!has_plaintext);
+        assert_eq!(back.accounts[1].msmc_refresh_token.as_deref(), Some("msa-a2"));
+        assert_eq!(back.accounts[1].access_token.as_deref(), Some("mc-a2"));
+        assert_eq!(back.accounts[1].mclc_auth["access_token"], "mc-a2");
+
+        // The UI never receives tokens.
+        let public = json(&public_accounts_db(&back));
+        assert!(!public.contains("msa-a") && !public.contains("mc-a"), "{public}");
+        assert!(public.contains("Steve") && public.contains("\"activeId\":\"a1\""));
+
+        // A refreshed token replaces the stored one.
+        let mut refreshed = back.clone();
+        refreshed.accounts[0].msmc_refresh_token = Some("msa-a1-new".into());
+        account_tokens_to_keychain(&refreshed);
+        assert_eq!(store.lock().unwrap().items.get("msa-refresh:a1").map(String::as_str), Some("msa-a1-new"));
+
+        // Removing an account deletes its stored tokens.
+        forget_account_tokens("a2");
+        assert!(!store.lock().unwrap().items.contains_key("msa-refresh:a2"));
+        assert!(!store.lock().unwrap().items.contains_key("mc-access:a2"));
+
+        // The store becomes unreadable (e.g. a locked keyring): the flag is kept on write, so
+        // the tokens already stored are not lost.
+        store.lock().unwrap().available = false;
+        let (locked, _) = hydrate_account_tokens(serde_json::from_str(&json(&disk)).unwrap());
+        assert!(locked.accounts[0].msmc_refresh_token.is_none());
+        let rewritten = account_tokens_to_keychain(&locked);
+        assert!(rewritten.accounts[0].tokens_in_keychain);
+
+        // No credential store at all: new tokens stay in the file as before, so sign-in works.
+        let fresh = AccountsDb { active_id: None, accounts: vec![account("b1")] };
+        let disk = account_tokens_to_keychain(&fresh);
+        assert!(!disk.accounts[0].tokens_in_keychain);
+        assert_eq!(disk.accounts[0].msmc_refresh_token.as_deref(), Some("msa-b1"));
+        let (_, has_plaintext) = hydrate_account_tokens(disk);
+        assert!(has_plaintext, "migrated once a store becomes available");
+
+        store.lock().unwrap().available = true;
     }
 }

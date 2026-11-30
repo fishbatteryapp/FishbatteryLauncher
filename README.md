@@ -44,7 +44,7 @@ Current app version: `0.6.3`.
 - Tauri platform prerequisites
   - Windows: Visual Studio C++ Build Tools
   - macOS: Xcode Command Line Tools
-  - Linux: `libwebkit2gtk-4.1-dev build-essential libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev` (Debian/Ubuntu names)
+  - Linux: `libwebkit2gtk-4.1-dev build-essential libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev` (Debian/Ubuntu names)
 
 ## Local Development
 
