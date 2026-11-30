@@ -2,7 +2,7 @@
 
 Fishbattery Launcher is a Tauri-based Minecraft launcher focused on performance presets, modpack install flows, and Fishbattery account/cloud features.
 
-Current app version: `0.6.3`.
+Current app version: `0.7.0`.
 
 ## What It Does
 
@@ -22,13 +22,18 @@ Current app version: `0.6.3`.
 - Tauri 2
 - Rust (`src-tauri`) for launcher/runtime commands
 - TypeScript + Vite (`src`) for renderer UI
-- `msmc` for Microsoft account auth flow
+- Microsoft account sign-in (device code flow) implemented in Rust (`src-tauri/src/commands/accounts_capes.rs`)
 - `skinview3d` for 3D skin/cape preview rendering
 
 ## Repository Layout
 
-- `src/`: renderer UI (`main.ts`, `index.css`, `index.html`)
-- `src-tauri/`: Tauri app + Rust commands
+- `src/`: renderer UI (TypeScript + Vite)
+  - `main.ts`: startup, view switching and event wiring
+  - `features/`: one module per area (`instances`, `content`, `discover`, `settings`, `accounts`, `skinsCapes`, `multiplayer`, `worldsSync`, `home`, `logs`, `ads`, `core`)
+  - `ui/`: shared UI pieces (theme, icons, controls, image pickers, 3D character preview)
+  - `state.ts` / `uiState.ts` / `types.ts`: shared state and types; `data/instancePresets.ts`: preset definitions
+- `src-tauri/`: Tauri app + Rust commands (`src/commands/*`: launching, downloads, accounts and capes, Google sign-in loopback, playit, maintenance)
+- `scripts/prepare-runtimes.mjs`: stages the Java runtimes bundled with Windows and macOS builds
 - `api/`: TypeScript API helpers (launcher account, cloud sync, packs search)
 - `compat/`: backend invocation compatibility layer
 - `shared/`: shared static catalogs/types
@@ -133,7 +138,7 @@ Launcher data is stored in the platform-specific Tauri app-data directory for:
 
 `app.fishbattery.launcher.tauri`
 
-This includes instances metadata, accounts/session caches, capes cache, diagnostics, and runtime artifacts.
+This includes instances metadata, account metadata, capes cache, diagnostics, and runtime artifacts. Account sign-in tokens are kept in the OS credential store (Windows Credential Manager, macOS Keychain, Secret Service on Linux), not in these files.
 
 ## Contributing
 

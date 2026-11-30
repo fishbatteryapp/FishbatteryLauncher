@@ -6,18 +6,10 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT = path.resolve(__dirname, "..");
 const RESOURCES_ROOT = path.join(ROOT, "src-tauri", "resources");
-const DEST_ROOT = path.join(RESOURCES_ROOT, "msmc-runtime");
+// Older builds also bundled Node.js and the msmc sign-in helper here; nothing uses them now.
+const LEGACY_MSMC_RUNTIME = path.join(RESOURCES_ROOT, "msmc-runtime");
 const DEST_SECRETS = path.join(RESOURCES_ROOT, "secrets");
 const DEST_BUNDLED_RUNTIME = path.join(RESOURCES_ROOT, "runtime");
-
-const DIRS = [
-  "node_modules/msmc",
-  "node_modules/tslib",
-  "node_modules/node-fetch",
-  "node_modules/whatwg-url",
-  "node_modules/tr46",
-  "node_modules/webidl-conversions"
-];
 
 function hostRuntimeMatrix() {
   if (process.platform === "win32" && process.arch === "x64") {
@@ -262,56 +254,14 @@ async function prepareBundledRuntimes() {
   }
 }
 
-async function ensureExists(targetPath) {
-  try {
-    await fs.access(targetPath);
-  } catch {
-    throw new Error(`Missing required path: ${targetPath}`);
-  }
-}
-
-async function copyDir(relativePath) {
-  const src = path.join(ROOT, relativePath);
-  const dest = path.join(DEST_ROOT, relativePath);
-  await ensureExists(src);
-  await fs.rm(dest, { recursive: true, force: true });
-  await fs.mkdir(path.dirname(dest), { recursive: true });
-  await fs.cp(src, dest, { recursive: true });
-}
-
-async function copyFile(relativePath) {
-  const src = path.join(ROOT, relativePath);
-  const dest = path.join(DEST_ROOT, relativePath);
-  await ensureExists(src);
-  await fs.mkdir(path.dirname(dest), { recursive: true });
-  await fs.copyFile(src, dest);
-}
-
-async function copyNodeRuntime() {
-  const nodeExec = process.execPath;
-  const ext = process.platform === "win32" ? ".exe" : "";
-  const dest = path.join(DEST_ROOT, "bin", `node${ext}`);
-  await ensureExists(nodeExec);
-  await fs.mkdir(path.dirname(dest), { recursive: true });
-  await fs.copyFile(nodeExec, dest);
-  console.log(`Included Node runtime from ${nodeExec}`);
-}
-
-
 async function main() {
   await fs.mkdir(RESOURCES_ROOT, { recursive: true });
-  await fs.rm(DEST_ROOT, { recursive: true, force: true });
-  await fs.mkdir(DEST_ROOT, { recursive: true });
+  await fs.rm(LEGACY_MSMC_RUNTIME, { recursive: true, force: true });
   // The CurseForge API key no longer ships with the app (it is used by the Fishbattery API's
   // /v1/curseforge proxy); remove any key file left over from older builds.
   await fs.rm(DEST_SECRETS, { recursive: true, force: true });
   await prepareBundledRuntimes();
-  await copyFile("scripts/tauri-msmc-login.mjs");
-  await copyNodeRuntime();
-  for (const dir of DIRS) {
-    await copyDir(dir);
-  }
-  console.log(`Prepared MSMC runtime at ${DEST_ROOT}`);
+  console.log(`Prepared bundled Java runtimes at ${DEST_BUNDLED_RUNTIME}`);
 }
 
 main().catch((error) => {

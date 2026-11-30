@@ -1,2 +1,0 @@
-v0.6.2
-See CHANGELOG.md for full release notes.
