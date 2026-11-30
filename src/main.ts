@@ -1,4 +1,4 @@
-﻿// FishbatteryLauncher
+// FishbatteryLauncher
 // Copyright (C) 2026 Fishbattery
 // Licensed under GPL v3
 //
@@ -29,165 +29,95 @@ import { DIALOG_TRANSITION_MS, clearPanel, createUsageBar, makeH3, makeInput, ma
 import { compareMcVersions, formatBytes, formatErrorMessage, formatPlaytime, formatRelativeTimestamp, humanizeLoader, normalizeHttpsUrl, redactSensitive, summarizeLogForStatus, titleCaseWords, withTimeout } from "./util/format";
 import { buildCapePanelPreviewDataUrl, buildSkinPanelPreviewDataUrl, buildSkinPanelPreviewDataUrlFallback2d, capePreviewCache, characterPreviewHandles, configureCharacterViewer, disposeCharacterPreview, disposeCharacterPreviewsWithin, fetchImageAsDataUrl, getCapeTextureSourceUrl, getCapeViewerTextureSourceUrl, setCapePreviewImage, setSkinPreviewImage, skinDefaultDataUrlCache, skinPreviewCache } from "./ui/characterPreview";
 import { normalizeBackgroundImageDataUrl, pickImageAsDataUrl, pickPngTextureDataUrl } from "./ui/imagePickers";
-
-type Skinview3dModule = typeof import("skinview3d");
+import {
+  $, logsEl, statusText, winBtnMin, winBtnMax, winBtnClose, windowTopbar, windowTopbarPill,
+  startupSplash, startupSplashTitle, startupSplashDetail, appShell, instancesGrid, searchInstances,
+  sortInstances, groupInstances, filterInstances, libraryTopbarTools, libraryResultsMeta, navHome,
+  navLibrary, navCapes, navPlayit, navSettings, sidebarCapesPreview, sidebarCapesPreviewHost,
+  sidebarSponsored, sidebarSponsoredBy, sidebarSponsoredMedia, sidebarSponsoredFrame,
+  sidebarSponsoredMediaImg, sidebarSponsoredTitle, sidebarSponsoredBody, sidebarSponsoredMediaText,
+  sidebarSponsoredNote, sidebarSponsoredCta, sidebarSponsoredUpgrade, consentBanner, consentAccept,
+  consentReject, consentSettings, viewHome, homePanelRoot, viewLibrary, viewInstance, viewDiscover,
+  viewCapes, viewPlayit, viewSettings, capesPanelRoot, playitPanelRoot, instanceBackBtn,
+  instanceHeroIcon, instanceHeroName, instanceHeroSubline, instanceHeroBadges, instancePlayBtn,
+  instanceOpenFolderBtn, instanceEditBtn, instanceTabContent, instanceTabWorlds, instanceTabLogs,
+  instancePageContent, instancePageWorlds, instancePageLogs, instanceInstalledSearch,
+  btnBrowseInstanceContent, instanceUploadMenu, instanceUploadFilesBtn,
+  instanceUploadFilesDropdown, instanceUploadModsOption, instanceUploadShaderpacksOption,
+  instanceUploadResourcepacksOption, instanceFilterAll, instanceFilterMods,
+  instanceFilterResourcepacks, instanceFilterShaderpacks, instanceFilterUpdates,
+  instanceRefreshContentBtn, instanceUpdateContentBtn, instanceContentSummary,
+  instanceInstalledList, instanceWorldsSearch, instanceRefreshWorldsBtn, instanceAddServerBtn,
+  instanceOpenWorldFolderBtn, instanceWorldsFilterAll, instanceWorldsFilterSingle,
+  instanceWorldsFilterServers, instanceWorldsSummary, instanceWorldsListPage, instanceLogsSearch,
+  instanceLogLevelAll, instanceLogLevelInfo, instanceLogLevelWarn, instanceLogLevelError,
+  instanceLogLevelDebug, discoverBackBtn, discoverInstanceIcon, discoverInstanceName,
+  discoverInstanceSubline, discoverKindMods, discoverKindResourcepacks, discoverKindShaderpacks,
+  discoverSearchInput, discoverPlatformSelect, discoverSortSelect, discoverPageSizeSelect,
+  discoverResultsMeta, discoverResults, discoverPagination, discoverHideInstalled,
+  discoverVersionLock, discoverLoaderLock, discoverVersionSelect, discoverLoaderSelect,
+  discoverCategoryList, accountBtn, accountDropdown, accountItems, accountAdd, accountName,
+  accountSub, accountAvatarImg, btnQuickLaunchLatestVanilla, btnCreate, btnImport, btnClearLogs,
+  btnAnalyzeLogs, btnApplyDiagnosisFix, btnCopyDiagnosisReport, launchDiagnosis,
+  settingsTabGeneral, settingsTabTheme, settingsTabInstall, settingsTabWindow, settingsTabJava,
+  settingsTabHooks, settingsTabProfile, settingsPanelGeneral, settingsPanelTheme,
+  settingsPanelInstall, settingsPanelWindow, settingsPanelJava, settingsPanelHooks,
+  settingsPanelProfile, customBgImageLayer, modalBackdrop, modalTitle, modalClose, modalCancel,
+  modalCreate, modalBusyOverlay, modalBusyTitle, modalBusyDetail, actionBusyBanner,
+  actionBusyTitle, actionBusyDetail, newName, newVersion, newMem, modalUpdateMods,
+  modalCompatGuidance, modalUploadLocalMod, modalOpenInstanceFolder, modalInstalledModsSearch,
+  modalLocalModsList, btnUploadResourcepack, btnUploadShaderpack, btnOpenInstanceFolder2,
+  btnOpenInstanceFolder3, btnImportInstanceArchiveIntoCurrent, btnImportPackArchiveIntoCurrent,
+  resourcepacksList, shaderpacksList, instanceAccount, instanceSyncEnabled, instancePreset,
+  optProfile, btnOptimizeInstance, btnRestoreOptimization, serverNameInput, serverAddressInput,
+  btnSaveServerEntry, serverList, btnExportServerProfile, btnImportServerProfile,
+  createSourceCustom, createSourceImport, createSourceModrinth, createSourceCurseForge,
+  createSourceTechnic, createSourceATLauncher, createSourceFTB, createSourceHint, createFlowIntro,
+  createFlowWorkspace, createFlowStepLabel, createFlowTitle, createFlowBadge,
+  createFlowDescription, btnCreateFlowBack, createSourceField, createEntryCustom,
+  createEntryModpack, createEntryImport, createProviderImport, createProviderMarketplace,
+  createProviderMarketplaceTitle, createProviderMarketplaceHelp, createModrinthPanel,
+  createCurseForgePanel, localModrinthProfilesHelp, localModrinthProfilesSelect,
+  btnRefreshLocalModrinthProfiles, btnImportLocalModrinthProfile, localCurseForgeProfilesHelp,
+  localCurseForgeProfilesSelect, btnRefreshLocalCurseForgeProfiles,
+  btnImportLocalCurseForgeProfile, providerArchiveActions, providerArchiveHelp,
+  providerSearchInput, btnProviderSearch, providerResultsLabel, providerSearchResults,
+  btnProviderImportArchive, modrinthSearchInput, btnModrinthSearch, modrinthResultsLabel,
+  modrinthSearchResults, instanceContentSearchKind, instanceContentSearchInput,
+  instanceContentSearchBtn, instanceContentResultsLabel, instanceContentSearchResults,
+  instanceModrinthSearchInput, instanceModrinthSearchBtn, instanceModrinthResultsLabel,
+  instanceModrinthSearchResults, btnPickInstanceIcon, btnClearInstanceIcon,
+  btnResetInstanceIconTransform, instanceIconHint, instanceIconPreviewWrap,
+  instanceIconPreviewFrame, instanceIconPreviewStatus, instanceIconPreviewImage,
+  instanceIconTransformControls, instanceIconScale, instanceIconScaleValue, instanceIconOffsetX,
+  instanceIconOffsetXValue, instanceIconOffsetY, instanceIconOffsetYValue, btnCreateImportNow,
+  createCustomFields, createFilterReleases, createFilterSnapshots, createLoaderType,
+  createLoaderVersion, createLoaderHint
+} from "./ui/elements";
+import { state } from "./state";
+import { AppSettings, CloudSyncUiState, CloudWorldSyncItemUi, CloudWorldSyncSummaryUi, CloudWorldSyncUiState, CreateFlowStage, DerivedInstanceType, DiscoverCategoryDef, DiscoverKind, DiscoverLoaderFilter, DiscoverPlatform, DiscoverSortMode, HomeUsageEntry, InstalledDiscoverIndex, InstanceContentFilter, InstanceContentUpdateState, InstanceFilterMode, InstanceGroupMode, InstanceLaunchVisualState, InstancePageTab, InstanceSortMode, InstanceWorldsFilter, LaunchLogEntry, LauncherAuthFormResult, LauncherProfileFormResult, LibrarySurface, LogFilterMode, ModalTabId, MojangDefaultSkin, PlayitTunnelUi, PlayitUiState, RunningSnapshot, SavedSkinEntry, SettingsTabId, SkinUiSelectionState, Skinview3dModule, SponsoredBanner, SponsoredFeedAd, UpdaterUiState } from "./types";
+import { uiState } from "./uiState";
 
 // Small DOM helper (keeps your current style)
-const $ = (id: string) => document.getElementById(id) as HTMLElement;
 const pickEl = (...ids: string[]) => ids.map((id) => document.getElementById(id)).find(Boolean) as HTMLElement | null;
 
 // --- Core UI refs (IDs must match index.html) ---
-const logsEl = $("logs") as HTMLPreElement;
-const statusText = $("statusText");
-const winBtnMin = $("winBtnMin") as HTMLButtonElement;
-const winBtnMax = $("winBtnMax") as HTMLButtonElement;
-const winBtnClose = $("winBtnClose") as HTMLButtonElement;
-const windowTopbar = $("windowTopbar");
-const windowTopbarPill = $("windowTopbarPill");
-const startupSplash = $("startupSplash");
-const startupSplashTitle = $("startupSplashTitle");
-const startupSplashDetail = $("startupSplashDetail");
-const appShell = $("appShell");
 
-const instancesGrid = $("instancesGrid") as HTMLDivElement;
-const searchInstances = $("searchInstances") as HTMLInputElement;
-const sortInstances = $("sortInstances") as HTMLSelectElement;
-const groupInstances = $("groupInstances") as HTMLSelectElement;
-const filterInstances = $("filterInstances") as HTMLSelectElement;
-const libraryTopbarTools = $("libraryTopbarTools");
 const librarySummaryCards = document.getElementById("librarySummaryCards") as HTMLDivElement | null;
-const libraryResultsMeta = $("libraryResultsMeta");
 
-const navHome = $("navHome");
-const navLibrary = $("navLibrary");
-const navCapes = $("navCapes");
-const navPlayit = $("navPlayit");
-const navSettings = $("navSettings");
-const sidebarCapesPreview = $("sidebarCapesPreview");
-const sidebarCapesPreviewHost = $("sidebarCapesPreviewHost");
-const sidebarSponsored = $("sidebarSponsored");
-const sidebarSponsoredBy = $("sidebarSponsoredBy");
-const sidebarSponsoredMedia = $("sidebarSponsoredMedia");
-const sidebarSponsoredFrame = $("sidebarSponsoredFrame") as HTMLIFrameElement;
-const sidebarSponsoredMediaImg = $("sidebarSponsoredMediaImg") as HTMLImageElement;
-const sidebarSponsoredTitle = $("sidebarSponsoredTitle");
-const sidebarSponsoredBody = $("sidebarSponsoredBody");
-const sidebarSponsoredMediaText = $("sidebarSponsoredMediaText");
-const sidebarSponsoredNote = $("sidebarSponsoredNote");
-const sidebarSponsoredCta = $("sidebarSponsoredCta") as HTMLButtonElement;
-const sidebarSponsoredUpgrade = $("sidebarSponsoredUpgrade") as HTMLButtonElement;
-const consentBanner = $("consentBanner");
-const consentAccept = $("consentAccept") as HTMLButtonElement;
-const consentReject = $("consentReject") as HTMLButtonElement;
-const consentSettings = $("consentSettings") as HTMLButtonElement;
-
-const viewHome = $("viewHome");
-const homePanelRoot = $("homePanelRoot");
-const viewLibrary = $("viewLibrary");
-const viewInstance = $("viewInstance");
-const viewDiscover = $("viewDiscover");
-const viewCapes = $("viewCapes");
-const viewPlayit = $("viewPlayit");
-const viewSettings = $("viewSettings");
-const capesPanelRoot = $("capesPanelRoot");
-const playitPanelRoot = $("playitPanelRoot");
 const contentViews = [viewHome, viewLibrary, viewInstance, viewDiscover, viewCapes, viewPlayit, viewSettings].filter(Boolean) as HTMLElement[];
 
-const instanceBackBtn = $("instanceBackBtn") as HTMLButtonElement;
 const instanceBreadcrumbs = document.getElementById("instanceBreadcrumbs") as HTMLElement | null;
-const instanceHeroIcon = $("instanceHeroIcon");
-const instanceHeroName = $("instanceHeroName");
-const instanceHeroSubline = $("instanceHeroSubline");
-const instanceHeroBadges = $("instanceHeroBadges");
-const instancePlayBtn = $("instancePlayBtn") as HTMLButtonElement;
-const instanceOpenFolderBtn = $("instanceOpenFolderBtn") as HTMLButtonElement;
-const instanceEditBtn = $("instanceEditBtn") as HTMLButtonElement;
-const instanceTabContent = $("instanceTabContent") as HTMLButtonElement;
-const instanceTabWorlds = $("instanceTabWorlds") as HTMLButtonElement;
-const instanceTabLogs = $("instanceTabLogs") as HTMLButtonElement;
-const instancePageContent = $("instancePageContent");
-const instancePageWorlds = $("instancePageWorlds");
-const instancePageLogs = $("instancePageLogs");
-const instanceInstalledSearch = $("instanceInstalledSearch") as HTMLInputElement;
-const btnBrowseInstanceContent = $("btnBrowseInstanceContent") as HTMLButtonElement;
-const instanceUploadMenu = $("instanceUploadMenu");
-const instanceUploadFilesBtn = $("instanceUploadFilesBtn") as HTMLButtonElement;
-const instanceUploadFilesDropdown = $("instanceUploadFilesDropdown");
-const instanceUploadModsOption = $("instanceUploadModsOption") as HTMLButtonElement;
-const instanceUploadShaderpacksOption = $("instanceUploadShaderpacksOption") as HTMLButtonElement;
-const instanceUploadResourcepacksOption = $("instanceUploadResourcepacksOption") as HTMLButtonElement;
-const instanceFilterAll = $("instanceFilterAll") as HTMLButtonElement;
-const instanceFilterMods = $("instanceFilterMods") as HTMLButtonElement;
-const instanceFilterResourcepacks = $("instanceFilterResourcepacks") as HTMLButtonElement;
-const instanceFilterShaderpacks = $("instanceFilterShaderpacks") as HTMLButtonElement;
-const instanceFilterUpdates = $("instanceFilterUpdates") as HTMLButtonElement;
-const instanceRefreshContentBtn = $("instanceRefreshContentBtn") as HTMLButtonElement;
-const instanceUpdateContentBtn = $("instanceUpdateContentBtn") as HTMLButtonElement;
-const instanceContentSummary = $("instanceContentSummary");
-const instanceInstalledList = $("instanceInstalledList");
-const instanceWorldsSearch = $("instanceWorldsSearch") as HTMLInputElement;
-const instanceRefreshWorldsBtn = $("instanceRefreshWorldsBtn") as HTMLButtonElement;
-const instanceAddServerBtn = $("instanceAddServerBtn") as HTMLButtonElement;
-const instanceOpenWorldFolderBtn = $("instanceOpenWorldFolderBtn") as HTMLButtonElement;
-const instanceWorldsFilterAll = $("instanceWorldsFilterAll") as HTMLButtonElement;
-const instanceWorldsFilterSingle = $("instanceWorldsFilterSingle") as HTMLButtonElement;
-const instanceWorldsFilterServers = $("instanceWorldsFilterServers") as HTMLButtonElement;
-const instanceWorldsSummary = $("instanceWorldsSummary");
-const instanceWorldsListPage = $("instanceWorldsListPage");
-const instanceLogsSearch = $("instanceLogsSearch") as HTMLInputElement;
-const instanceLogLevelAll = $("instanceLogLevelAll") as HTMLButtonElement;
-const instanceLogLevelInfo = $("instanceLogLevelInfo") as HTMLButtonElement;
-const instanceLogLevelWarn = $("instanceLogLevelWarn") as HTMLButtonElement;
-const instanceLogLevelError = $("instanceLogLevelError") as HTMLButtonElement;
-const instanceLogLevelDebug = $("instanceLogLevelDebug") as HTMLButtonElement;
 
-const discoverBackBtn = $("discoverBackBtn") as HTMLButtonElement;
-const discoverInstanceIcon = $("discoverInstanceIcon");
-const discoverInstanceName = $("discoverInstanceName");
-const discoverInstanceSubline = $("discoverInstanceSubline");
-const discoverKindMods = $("discoverKindMods") as HTMLButtonElement;
-const discoverKindResourcepacks = $("discoverKindResourcepacks") as HTMLButtonElement;
-const discoverKindShaderpacks = $("discoverKindShaderpacks") as HTMLButtonElement;
-const discoverSearchInput = $("discoverSearchInput") as HTMLInputElement;
-const discoverPlatformSelect = $("discoverPlatformSelect") as HTMLSelectElement;
-const discoverSortSelect = $("discoverSortSelect") as HTMLSelectElement;
-const discoverPageSizeSelect = $("discoverPageSizeSelect") as HTMLSelectElement;
-const discoverResultsMeta = $("discoverResultsMeta");
-const discoverResults = $("discoverResults");
-const discoverPagination = $("discoverPagination");
-const discoverHideInstalled = $("discoverHideInstalled") as HTMLInputElement;
-const discoverVersionLock = $("discoverVersionLock");
-const discoverLoaderLock = $("discoverLoaderLock");
-const discoverVersionSelect = $("discoverVersionSelect") as HTMLSelectElement;
-const discoverLoaderSelect = $("discoverLoaderSelect") as HTMLSelectElement;
-const discoverCategoryList = $("discoverCategoryList");
-
-const accountBtn = $("accountBtn");
-const accountDropdown = $("accountDropdown");
-const accountItems = $("accountItems");
-const accountAdd = $("accountAdd");
-
-const accountName = $("accountName");
-const accountSub = $("accountSub");
-const accountAvatarImg = $("accountAvatarImg") as HTMLImageElement;
-
-const btnQuickLaunchLatestVanilla = $("btnQuickLaunchLatestVanilla");
-const btnCreate = $("btnCreate");
-const btnImport = $("btnImport");
 const btnJoinPreferred = document.getElementById("btnJoinPreferred") as HTMLButtonElement | null;
-const btnClearLogs = $("btnClearLogs");
-const btnAnalyzeLogs = $("btnAnalyzeLogs");
-const btnApplyDiagnosisFix = $("btnApplyDiagnosisFix") as HTMLButtonElement;
-const btnCopyDiagnosisReport = $("btnCopyDiagnosisReport") as HTMLButtonElement;
-const launchDiagnosis = $("launchDiagnosis");
 const STARTUP_REVEAL_TIMEOUT_MS = 2500;
-let skinview3dModulePromise: Promise<Skinview3dModule> | null = null;
+uiState.skinview3dModulePromise = null;
 
 function loadSkinview3d() {
-  if (!skinview3dModulePromise) {
-    skinview3dModulePromise = import("skinview3d");
+  if (!uiState.skinview3dModulePromise) {
+    uiState.skinview3dModulePromise = import("skinview3d");
   }
-  return skinview3dModulePromise;
+  return uiState.skinview3dModulePromise;
 }
 
 function applyActionButtonIcons() {
@@ -253,40 +183,9 @@ function applyActionButtonIcons() {
 applyActionButtonIcons();
 
 // Settings nav + panels
-const settingsTabGeneral = $("settingsTabGeneral");
-const settingsTabTheme = $("settingsTabTheme");
-const settingsTabInstall = $("settingsTabInstall");
-const settingsTabWindow = $("settingsTabWindow");
-const settingsTabJava = $("settingsTabJava");
-const settingsTabHooks = $("settingsTabHooks");
-const settingsTabProfile = $("settingsTabProfile");
 const settingsPanelShell = viewSettings?.querySelector(".settingsPanel") as HTMLElement | null;
 
-const settingsPanelGeneral = $("settingsPanelGeneral");
-const settingsPanelTheme = $("settingsPanelTheme");
-const settingsPanelInstall = $("settingsPanelInstall");
-const settingsPanelWindow = $("settingsPanelWindow");
-const settingsPanelJava = $("settingsPanelJava");
-const settingsPanelHooks = $("settingsPanelHooks");
-const settingsPanelProfile = $("settingsPanelProfile");
-const customBgImageLayer = $("customBgImageLayer") as HTMLImageElement;
-
 // Modal
-const modalBackdrop = $("modalBackdrop");
-const modalTitle = $("modalTitle");
-const modalClose = $("modalClose");
-const modalCancel = $("modalCancel");
-const modalCreate = $("modalCreate");
-const modalBusyOverlay = $("modalBusyOverlay");
-const modalBusyTitle = $("modalBusyTitle");
-const modalBusyDetail = $("modalBusyDetail");
-const actionBusyBanner = $("actionBusyBanner");
-const actionBusyTitle = $("actionBusyTitle");
-const actionBusyDetail = $("actionBusyDetail");
-
-const newName = $("newName") as HTMLInputElement;
-const newVersion = $("newVersion") as HTMLSelectElement;
-const newMem = $("newMem") as HTMLInputElement;
 
 const modalTabGeneral = pickEl("modalTabGeneral");
 const modalTabInstalled = pickEl("modalTabInstalled", "modalTabMods");
@@ -295,112 +194,9 @@ const modalPanelGeneral = pickEl("modalPanelGeneral");
 const modalPanelInstalled = pickEl("modalPanelInstalled", "modalPanelMods");
 const modalPanelDiscover = pickEl("modalPanelDiscover", "modalPanelPacks", "modalPanelImport");
 
-const modalUpdateMods = $("modalUpdateMods") as HTMLButtonElement;
 const modalInstalledHint = pickEl("modalInstalledHint", "modalModsHint");
-const modalCompatGuidance = $("modalCompatGuidance");
 
-const modalUploadLocalMod = $("modalUploadLocalMod");
-const modalOpenInstanceFolder = $("modalOpenInstanceFolder");
-const modalInstalledModsSearch = $("modalInstalledModsSearch") as HTMLInputElement;
-const modalLocalModsList = $("modalLocalModsList");
-
-const btnUploadResourcepack = $("btnUploadResourcepack");
-const btnUploadShaderpack = $("btnUploadShaderpack");
-const btnOpenInstanceFolder2 = $("btnOpenInstanceFolder2");
-const btnOpenInstanceFolder3 = $("btnOpenInstanceFolder3");
-const btnImportInstanceArchiveIntoCurrent = $("btnImportInstanceArchiveIntoCurrent");
-const btnImportPackArchiveIntoCurrent = $("btnImportPackArchiveIntoCurrent");
-const resourcepacksList = $("resourcepacksList");
-const shaderpacksList = $("shaderpacksList");
-
-const instanceAccount = $("instanceAccount") as HTMLSelectElement;
-const instanceSyncEnabled = $("instanceSyncEnabled");
-const instancePreset = $("instancePreset") as HTMLSelectElement;
-const optProfile = $("optProfile") as HTMLSelectElement;
-const btnOptimizeInstance = $("btnOptimizeInstance");
-const btnRestoreOptimization = $("btnRestoreOptimization");
-const serverNameInput = $("serverNameInput") as HTMLInputElement;
-const serverAddressInput = $("serverAddressInput") as HTMLInputElement;
-const btnSaveServerEntry = $("btnSaveServerEntry");
-const serverList = $("serverList");
-const btnExportServerProfile = $("btnExportServerProfile");
-const btnImportServerProfile = $("btnImportServerProfile");
-const createSourceCustom = $("createSourceCustom");
-const createSourceImport = $("createSourceImport");
-const createSourceModrinth = $("createSourceModrinth");
-const createSourceCurseForge = $("createSourceCurseForge");
-const createSourceTechnic = $("createSourceTechnic");
-const createSourceATLauncher = $("createSourceATLauncher");
-const createSourceFTB = $("createSourceFTB");
-const createSourceHint = $("createSourceHint");
-const createFlowIntro = $("createFlowIntro");
-const createFlowWorkspace = $("createFlowWorkspace");
-const createFlowStepLabel = $("createFlowStepLabel");
-const createFlowTitle = $("createFlowTitle");
-const createFlowBadge = $("createFlowBadge");
-const createFlowDescription = $("createFlowDescription");
-const btnCreateFlowBack = $("btnCreateFlowBack");
-const createSourceField = $("createSourceField");
-const createEntryCustom = $("createEntryCustom");
-const createEntryModpack = $("createEntryModpack");
-const createEntryImport = $("createEntryImport");
-const createProviderImport = $("createProviderImport");
-const createProviderMarketplace = $("createProviderMarketplace");
-const createProviderMarketplaceTitle = $("createProviderMarketplaceTitle");
-const createProviderMarketplaceHelp = $("createProviderMarketplaceHelp");
-const createModrinthPanel = $("createModrinthPanel");
-const createCurseForgePanel = $("createCurseForgePanel");
-const localModrinthProfilesHelp = $("localModrinthProfilesHelp");
-const localModrinthProfilesSelect = $("localModrinthProfilesSelect") as HTMLSelectElement;
-const btnRefreshLocalModrinthProfiles = $("btnRefreshLocalModrinthProfiles");
-const btnImportLocalModrinthProfile = $("btnImportLocalModrinthProfile");
-const localCurseForgeProfilesHelp = $("localCurseForgeProfilesHelp");
-const localCurseForgeProfilesSelect = $("localCurseForgeProfilesSelect") as HTMLSelectElement;
-const btnRefreshLocalCurseForgeProfiles = $("btnRefreshLocalCurseForgeProfiles");
-const btnImportLocalCurseForgeProfile = $("btnImportLocalCurseForgeProfile");
-const providerArchiveActions = $("providerArchiveActions");
-const providerArchiveHelp = $("providerArchiveHelp");
-const providerSearchInput = $("providerSearchInput") as HTMLInputElement;
-const btnProviderSearch = $("btnProviderSearch");
-const providerResultsLabel = $("providerResultsLabel");
-const providerSearchResults = $("providerSearchResults");
-const btnProviderImportArchive = $("btnProviderImportArchive");
-const modrinthSearchInput = $("modrinthSearchInput") as HTMLInputElement;
-const btnModrinthSearch = $("btnModrinthSearch");
-const modrinthResultsLabel = $("modrinthResultsLabel");
-const modrinthSearchResults = $("modrinthSearchResults");
-const instanceContentSearchKind = $("instanceContentSearchKind") as HTMLSelectElement;
-const instanceContentSearchInput = $("instanceContentSearchInput") as HTMLInputElement;
-const instanceContentSearchBtn = $("instanceContentSearchBtn");
-const instanceContentResultsLabel = $("instanceContentResultsLabel");
-const instanceContentSearchResults = $("instanceContentSearchResults");
-const instanceModrinthSearchInput = $("instanceModrinthSearchInput") as HTMLInputElement;
-const instanceModrinthSearchBtn = $("instanceModrinthSearchBtn");
-const instanceModrinthResultsLabel = $("instanceModrinthResultsLabel");
-const instanceModrinthSearchResults = $("instanceModrinthSearchResults");
-const btnPickInstanceIcon = $("btnPickInstanceIcon");
-const btnClearInstanceIcon = $("btnClearInstanceIcon");
-const btnResetInstanceIconTransform = $("btnResetInstanceIconTransform");
 setButtonIcon(btnClearInstanceIcon as HTMLButtonElement | null, TRASH_ICON_PATH);
-const instanceIconHint = $("instanceIconHint");
-const instanceIconPreviewWrap = $("instanceIconPreviewWrap");
-const instanceIconPreviewFrame = $("instanceIconPreviewFrame");
-const instanceIconPreviewStatus = $("instanceIconPreviewStatus");
-const instanceIconPreviewImage = $("instanceIconPreviewImage") as HTMLImageElement;
-const instanceIconTransformControls = $("instanceIconTransformControls");
-const instanceIconScale = $("instanceIconScale") as HTMLInputElement;
-const instanceIconScaleValue = $("instanceIconScaleValue");
-const instanceIconOffsetX = $("instanceIconOffsetX") as HTMLInputElement;
-const instanceIconOffsetXValue = $("instanceIconOffsetXValue");
-const instanceIconOffsetY = $("instanceIconOffsetY") as HTMLInputElement;
-const instanceIconOffsetYValue = $("instanceIconOffsetYValue");
-const btnCreateImportNow = $("btnCreateImportNow");
-const createCustomFields = $("createCustomFields");
-const createFilterReleases = $("createFilterReleases");
-const createFilterSnapshots = $("createFilterSnapshots");
-const createLoaderType = $("createLoaderType") as HTMLSelectElement;
-const createLoaderVersion = $("createLoaderVersion") as HTMLInputElement;
-const createLoaderHint = $("createLoaderHint");
 
 function applyCreateFlowButtonIcons() {
   setButtonAssetIcon(btnCreateFlowBack as HTMLButtonElement | null, ICON_ASSETS.back);
@@ -413,89 +209,47 @@ function applyCreateFlowButtonIcons() {
 }
 applyCreateFlowButtonIcons();
 
-let state: any = {
-  versions: [],
-  accounts: null,
-  launcherAccount: null,
-  launcherSubscription: null,
-  instances: null
-};
-let activeView: "home" | "library" | "capes" | "playit" | "settings" = "home";
-let renderInstancesGeneration = 0;
-let renderInstancePageGeneration = 0;
-let renderHomeGeneration = 0;
-let homeDataCache:
-  | {
-      fetchedAt: number;
-      data: any;
-    }
-  | null = null;
-type InstanceSortMode = "recent" | "name" | "version" | "loader";
-type InstanceGroupMode = "type" | "source" | "loader" | "version" | "sync" | "none";
-type InstanceFilterMode = "all" | "custom" | "modpack" | "imported" | "synced" | "local-only";
-type CreateFlowStage = "select" | "details";
-type LibrarySurface = "library" | "instance" | "discover";
-type InstancePageTab = "content" | "worlds" | "logs";
-type InstanceContentFilter = "all" | "mods" | "resourcepacks" | "shaderpacks" | "updates";
-type InstanceWorldsFilter = "all" | "singleplayer" | "servers";
-type LogFilterMode = "all" | "info" | "warn" | "error" | "debug";
-type DiscoverKind = "mods" | "resourcepacks" | "shaderpacks";
-type DiscoverPlatform = "all" | "modrinth" | "curseforge";
-type DiscoverSortMode = "relevance" | "downloads" | "updated" | "name";
-type DiscoverLoaderFilter = "" | "vanilla" | "fabric" | "quilt" | "forge" | "neoforge";
-type HomeUsageEntry = {
-  id: string;
-  label: string;
-  subtitle?: string;
-  imageUrl?: string | null;
-  sourceLabel?: string;
-  count: number;
-  lastUsedAt: number;
-};
-type InstanceContentUpdateState = {
-  status: "idle" | "checking" | "ready" | "error";
-  items: any[];
-  updateableCount: number;
-  checkedAt?: number;
-  error?: string;
-};
-type SettingsTabId = "general" | "theme" | "install" | "window" | "java" | "hooks" | "profile";
-let instanceSortMode: InstanceSortMode = "recent";
-let instanceGroupMode: InstanceGroupMode = "type";
-let instanceFilterMode: InstanceFilterMode = "all";
-let createFlowStage: CreateFlowStage = "select";
-let librarySurface: LibrarySurface = "library";
-let selectedInstanceId: string | null = null;
-let selectedInstanceSnapshot: any | null = null;
-let lastLaunchedInstanceId: string | null = null;
+uiState.activeView = "home";
+uiState.renderInstancesGeneration = 0;
+uiState.renderInstancePageGeneration = 0;
+uiState.renderHomeGeneration = 0;
+uiState.homeDataCache = null;
+uiState.instanceSortMode = "recent";
+uiState.instanceGroupMode = "type";
+uiState.instanceFilterMode = "all";
+uiState.createFlowStage = "select";
+uiState.librarySurface = "library";
+uiState.selectedInstanceId = null;
+uiState.selectedInstanceSnapshot = null;
+uiState.lastLaunchedInstanceId = null;
 const launchingInstanceIds = new Set<string>();
-let selectedInstanceTab: InstancePageTab = "content";
-let instanceContentFilter: InstanceContentFilter = "all";
-let instanceWorldsFilter: InstanceWorldsFilter = "all";
-let logFilterMode: LogFilterMode = "all";
-let activeSettingsTab: SettingsTabId = "general";
-let discoverKind: DiscoverKind = "mods";
-let discoverPlatform: DiscoverPlatform = "all";
-let discoverSortMode: DiscoverSortMode = "relevance";
-let discoverCategory = "all";
-let discoverHideInstalledState = false;
-let discoverVersionLocked = true;
-let discoverLoaderLocked = true;
-let discoverVersionFilter = "";
-let discoverLoaderFilter: DiscoverLoaderFilter = "";
-let discoverPage = 1;
-let discoverPageSize = 20;
+uiState.selectedInstanceTab = "content";
+uiState.instanceContentFilter = "all";
+uiState.instanceWorldsFilter = "all";
+uiState.logFilterMode = "all";
+uiState.activeSettingsTab = "general";
+uiState.discoverKind = "mods";
+uiState.discoverPlatform = "all";
+uiState.discoverSortMode = "relevance";
+uiState.discoverCategory = "all";
+uiState.discoverHideInstalledState = false;
+uiState.discoverVersionLocked = true;
+uiState.discoverLoaderLocked = true;
+uiState.discoverVersionFilter = "";
+uiState.discoverLoaderFilter = "";
+uiState.discoverPage = 1;
+uiState.discoverPageSize = 20;
 const worldsStatusRefreshInFlight = new Set<string>();
 const instanceContentUpdateStateByInstance = new Map<string, InstanceContentUpdateState>();
-let activeInstanceContentMenu: HTMLElement | null = null;
-let activeInstanceContentMenuButton: HTMLButtonElement | null = null;
+uiState.activeInstanceContentMenu = null;
+uiState.activeInstanceContentMenuButton = null;
 
 const INSTANCE_SORT_MODE_SET = new Set<InstanceSortMode>(["recent", "name", "version", "loader"]);
 const INSTANCE_GROUP_MODE_SET = new Set<InstanceGroupMode>(["type", "source", "loader", "version", "sync", "none"]);
 const INSTANCE_FILTER_MODE_SET = new Set<InstanceFilterMode>(["all", "custom", "modpack", "imported", "synced", "local-only"]);
 const worldSyncInFlight = new Set<string>();
 const worldSyncRemovalInFlight = new Set<string>();
-let cloudWorldAutoSyncInFlight = false;
+uiState.cloudWorldAutoSyncInFlight = false;
 const INSTANCE_CONTENT_FILTER_SET = new Set<InstanceContentFilter>(["all", "mods", "resourcepacks", "shaderpacks", "updates"]);
 const INSTANCE_WORLDS_FILTER_SET = new Set<InstanceWorldsFilter>(["all", "singleplayer", "servers"]);
 const LOG_FILTER_MODE_SET = new Set<LogFilterMode>(["all", "info", "warn", "error", "debug"]);
@@ -504,13 +258,11 @@ const DISCOVER_PLATFORM_SET = new Set<DiscoverPlatform>(["all", "modrinth", "cur
 const DISCOVER_SORT_MODE_SET = new Set<DiscoverSortMode>(["relevance", "downloads", "updated", "name"]);
 const DISCOVER_LOADER_FILTER_SET = new Set<DiscoverLoaderFilter>(["", "vanilla", "fabric", "quilt", "forge", "neoforge"]);
 const DISCOVER_PAGE_SIZE_SET = new Set<number>([20, 30]);
-
-type ModalTabId = "general" | "installed" | "discover";
-let activeModalTab: ModalTabId = "general";
-let modalBusyDepth = 0;
-let globalBusyDepth = 0;
-let localModrinthProfilesCache: any[] = [];
-let localCurseForgeProfilesCache: any[] = [];
+uiState.activeModalTab = "general";
+uiState.modalBusyDepth = 0;
+uiState.globalBusyDepth = 0;
+uiState.localModrinthProfilesCache = [];
+uiState.localCurseForgeProfilesCache = [];
 
 function getInstanceDisplayLoader(inst: any): LoaderKind {
   const display = String(inst?.displayLoader || "").trim().toLowerCase();
@@ -550,123 +302,36 @@ function getPersistedDisplayLoader(loaderChoice: string): LoaderKind | null {
   return String(loaderChoice || "").trim().toLowerCase() === "vanilla" ? "vanilla" : null;
 }
 
-let busy = false;
-let modalMode: "create" | "edit" = "create";
-let editInstanceId: string | null = null;
-let editServerId: string | null = null;
-// Launch/game log, one timeline for all instances. Each entry remembers its instance (null for
-// launcher-wide messages) so the Logs tab shows only the open instance's game output.
-type LaunchLogEntry = { instanceId: string | null; line: string };
-let launchLogBuffer: LaunchLogEntry[] = [];
+uiState.busy = false;
+uiState.modalMode = "create";
+uiState.editInstanceId = null;
+uiState.editServerId = null;
+uiState.launchLogBuffer = [];
 const LAUNCH_LOG_LIMIT = 3000;
-let startupReady = false;
-let startupRevealStarted = false;
-let startupEmergencyRevealTimer: number | null = null;
-let startupDeferredWorkScheduled = false;
-let latestDiagnosis: any = null;
-let activeContentView: HTMLElement | null = null;
-let contentTransitionToken = 0;
+uiState.startupReady = false;
+uiState.startupRevealStarted = false;
+uiState.startupEmergencyRevealTimer = null;
+uiState.startupDeferredWorkScheduled = false;
+uiState.latestDiagnosis = null;
+uiState.activeContentView = null;
+uiState.contentTransitionToken = 0;
 
 const CONTENT_TRANSITION_MS = 220;
 const SETTINGS_PANEL_TRANSITION_MS = 240;
 
-type UpdaterUiState = {
-  status: "idle" | "checking" | "update-available" | "up-to-date" | "downloading" | "downloaded" | "error";
-  currentVersion: string;
-  latestVersion?: string;
-  progressPercent?: number;
-  message?: string;
-  updatedAt: number;
-};
-
-type CloudSyncUiState = {
-  lastSyncedAt: number | null;
-  lastStatus: "idle" | "up-to-date" | "pushed" | "pulled" | "conflict" | "error";
-  lastError: string | null;
-  lastRemoteRevision: number | null;
-};
-
-type CloudWorldSyncSummaryUi = {
-  previousVersionsPerWorld?: number;
-  versionsStorageBytes?: number;
-  currentPlan: "free" | "premium";
-  subscriptionTier: "free" | "premium" | "founder";
-  planLabel: "Free" | "Premium";
-  syncedWorldCountUsed: number;
-  syncedWorldCountLimit: number;
-  storageUsedBytes: number;
-  storageLimitBytes: number;
-  perWorldSizeLimitBytes: number;
-  uploadsBlocked: boolean;
-  uploadsBlockedReason: string | null;
-  upsellCopy: string;
-};
-
-type CloudWorldSyncItemUi = {
-  id: string;
-  instanceId: string;
-  worldId: string;
-  worldName: string;
-  objectKey: string;
-  compressedSizeBytes: number;
-  etag: string | null;
-  createdAt: number;
-  updatedAt: number;
-  lastSyncedAt: number;
-};
-
-type CloudWorldSyncUiState = {
-  configured: boolean;
-  loading: boolean;
-  error: string | null;
-  summary: CloudWorldSyncSummaryUi;
-  items: CloudWorldSyncItemUi[];
-};
-
-type PlayitTunnelUi = {
-  id: string;
-  name: string | null;
-  tunnelType: string | null;
-  portType: string | null;
-  portCount: number;
-  active: boolean;
-  createdAt: string | null;
-  localIp: string | null;
-  localPort: string | number | null;
-  assignedDomain: string | null;
-  publicPort: number | null;
-  joinAddress: string | null;
-  allocationStatus: string | null;
-  allocated: boolean;
-  region: string | null;
-  disabledReason: string | null;
-};
-
-type PlayitUiState = {
-  linked: boolean;
-  agentType: string;
-  linkedAt: number | null;
-  preferredRegion: string | null;
-  autoTunnelEnabled: boolean;
-  agentRunning: boolean;
-  activeTunnels: PlayitTunnelUi[];
-  hasSecretKey: boolean;
-  lastError: string | null;
-};
-
-let updaterState: UpdaterUiState = {
+uiState.updaterState = {
   status: "idle",
   currentVersion: "unknown",
   message: "Updates not checked yet.",
   updatedAt: Date.now()
 };
-let cloudSyncState: CloudSyncUiState = {
+uiState.cloudSyncState = {
   lastSyncedAt: null,
   lastStatus: "idle",
   lastError: null,
   lastRemoteRevision: null
 };
-let cloudWorldSyncState: CloudWorldSyncUiState = {
+uiState.cloudWorldSyncState = {
   configured: true,
   loading: false,
   error: null,
@@ -685,7 +350,7 @@ let cloudWorldSyncState: CloudWorldSyncUiState = {
   },
   items: []
 };
-let playitState: PlayitUiState = {
+uiState.playitState = {
   linked: false,
   agentType: "fishbattery-launcher",
   linkedAt: null,
@@ -696,10 +361,10 @@ let playitState: PlayitUiState = {
   hasSecretKey: false,
   lastError: null
 };
-let playitSetupCodeDraft = "";
-let playitTunnelNameDraft = "";
-let playitTunnelPortDraft = "25565";
-let playitTunnelModeDraft: "custom-udp" | "minecraft-java" | "custom-tcp" = "custom-udp";
+uiState.playitSetupCodeDraft = "";
+uiState.playitTunnelNameDraft = "";
+uiState.playitTunnelPortDraft = "25565";
+uiState.playitTunnelModeDraft = "custom-udp";
 const PLAYIT_SERVER_NOTE_PREFIX = "[playit]";
 const PLAYIT_LAN_PORT_PATTERNS = [
   /local game hosted on port (\d+)/i,
@@ -713,88 +378,52 @@ const PLAYIT_LAN_CLOSED_PATTERNS = [
   /\[render thread\/info\]: stopping!/i,
   /\bdisconnecting from singleplayer server\b/i
 ] as const;
-let playitAutoTunnelBusy = false;
-let playitAutoTunnelAttemptKey = "";
-let playitAutoTunnelDisableBusy = false;
-let cloudSyncIntervalId: number | null = null;
-let runningStatusPollId: number | null = null;
-let lastRunningSignature = "";
-let previouslyRunningInstanceIds = new Set<string>();
-let profileRenderToken = 0;
-let launcherSignInPromptShown = false;
-let preflightState: any = null;
-let hasAutoCheckedUpdates = false;
-let promptedUpdateVersion: string | null = null;
-let promptedInstallVersion: string | null = null;
-let accountAvatarWarmupInFlight = false;
-let updaterBusyIntent: "download" | "install" | null = null;
-let createSource: "custom" | "import" | "modrinth" | "curseforge" | "technic" | "atlauncher" | "ftb" = "custom";
-let createIncludeReleases = true;
-let createIncludeSnapshots = false;
-let selectedModrinthPack: {
-  projectId: string;
-  title: string;
-  latestVersionId: string | null;
-  iconUrl: string | null;
-} | null = null;
-let selectedProviderPack: { id: string; name: string; iconUrl?: string | null } | null = null;
-let selectedCreateIconPath: string | null = null;
-let clearExistingIconOnSave = false;
-let selectedIconScalePct = 100;
-let selectedIconOffsetXPct = 0;
-let selectedIconOffsetYPct = 0;
-let iconPreviewDragging = false;
-let iconPreviewDragStartX = 0;
-let iconPreviewDragStartY = 0;
-let iconPreviewDragOriginX = 0;
-startupEmergencyRevealTimer = window.setTimeout(() => {
+uiState.playitAutoTunnelBusy = false;
+uiState.playitAutoTunnelAttemptKey = "";
+uiState.playitAutoTunnelDisableBusy = false;
+uiState.cloudSyncIntervalId = null;
+uiState.runningStatusPollId = null;
+uiState.lastRunningSignature = "";
+uiState.previouslyRunningInstanceIds = new Set<string>();
+uiState.profileRenderToken = 0;
+uiState.launcherSignInPromptShown = false;
+uiState.preflightState = null;
+uiState.hasAutoCheckedUpdates = false;
+uiState.promptedUpdateVersion = null;
+uiState.promptedInstallVersion = null;
+uiState.accountAvatarWarmupInFlight = false;
+uiState.updaterBusyIntent = null;
+uiState.createSource = "custom";
+uiState.createIncludeReleases = true;
+uiState.createIncludeSnapshots = false;
+uiState.selectedModrinthPack = null;
+uiState.selectedProviderPack = null;
+uiState.selectedCreateIconPath = null;
+uiState.clearExistingIconOnSave = false;
+uiState.selectedIconScalePct = 100;
+uiState.selectedIconOffsetXPct = 0;
+uiState.selectedIconOffsetYPct = 0;
+uiState.iconPreviewDragging = false;
+uiState.iconPreviewDragStartX = 0;
+uiState.iconPreviewDragStartY = 0;
+uiState.iconPreviewDragOriginX = 0;
+uiState.startupEmergencyRevealTimer = window.setTimeout(() => {
   forceRevealStartupShell("Emergency startup fallback triggered before normal reveal.");
 }, 3500);
-let iconPreviewDragOriginY = 0;
-let iconPreviewNaturalW = 0;
-let iconPreviewNaturalH = 0;
-let iconPreviewDragMaxShiftX = 0;
-let iconPreviewDragMaxShiftY = 0;
-let modalInstanceSyncEnabled = true;
-type SponsoredBanner = {
-  id?: string;
-  title: string;
-  body: string;
-  cta: string;
-  media: string;
-  partner?: string;
-  imageUrl?: string | null;
-  mediaBg?: string | null;
-  embedUrl?: string | null;
-  impressionUrl?: string | null;
-  clickUrl?: string | null;
-  link: string;
-};
-let sponsoredIndex = 0;
-let sponsoredBanners: SponsoredBanner[] = [];
-let sponsoredCurrentLink = "";
-let sponsoredCurrentEntry: SponsoredBanner | null = null;
-let sponsoredRotateTimer: number | null = null;
-let sponsoredLastImpressionId: string | null = null;
+uiState.iconPreviewDragOriginY = 0;
+uiState.iconPreviewNaturalW = 0;
+uiState.iconPreviewNaturalH = 0;
+uiState.iconPreviewDragMaxShiftX = 0;
+uiState.iconPreviewDragMaxShiftY = 0;
+uiState.modalInstanceSyncEnabled = true;
+uiState.sponsoredIndex = 0;
+uiState.sponsoredBanners = [];
+uiState.sponsoredCurrentLink = "";
+uiState.sponsoredCurrentEntry = null;
+uiState.sponsoredRotateTimer = null;
+uiState.sponsoredLastImpressionId = null;
 const SPONSORED_ROTATE_MS = 180_000;
 const SPONSORED_INDEX_KEY = "fishbattery.launcherSponsoredIndex";
-
-type SponsoredFeedAd = {
-  id?: string;
-  active?: boolean;
-  placements?: string[];
-  partner?: string;
-  title?: string;
-  body?: string;
-  cta?: string;
-  media?: string;
-  imageUrl?: string;
-  mediaBg?: string;
-  embedUrl?: string;
-  impressionUrl?: string;
-  clickUrl?: string;
-  link?: string;
-};
 
 const ADS_API_BASE_PRIMARY = "https://fishbattery-auth-api-production.up.railway.app";
 // Ads come only from the Fishbattery API (the configured account API, then the direct Railway
@@ -817,13 +446,6 @@ const LAUNCHER_AD_PLACEMENT = "launcher-sidebar";
 const DISCORD_INVITE_URL = "https://discord.gg/yT5zRsRXsf";
 const AD_PRIVACY_URL = "https://fishbattery.app/privacy";
 
-type MojangDefaultSkin = {
-  key: string;
-  name: string;
-  variant: "CLASSIC" | "SLIM";
-  sourceUrl: string;
-};
-
 const MOJANG_DEFAULT_SKINS: MojangDefaultSkin[] = [
   { key: "steve", name: "Steve", variant: "CLASSIC", sourceUrl: defaultSkinSteve },
   { key: "alex", name: "Alex", variant: "SLIM", sourceUrl: defaultSkinAlex },
@@ -836,27 +458,12 @@ const MOJANG_DEFAULT_SKINS: MojangDefaultSkin[] = [
   { key: "ari", name: "Ari", variant: "CLASSIC", sourceUrl: defaultSkinAri }
 ];
 
-type SkinUiSelectionState = {
-  mode: "saved" | "default";
-  defaultKey?: string;
-  defaultSkinIds?: Record<string, string>;
-  activeSavedId?: string;
-};
-
 const SKIN_UI_SELECTION_KEY = "fishbattery.skin-ui-selection.v1";
 const SAVED_SKINS_KEY = "fishbattery.saved-skins.v1";
 const OFFICIAL_CAPE_STATE_CACHE_KEY = "fishbattery.official-capes-cache.v1";
 const HOME_INSTANCE_USAGE_KEY = "fishbattery.home-instance-usage.v1";
 const HOME_SKIN_USAGE_KEY = "fishbattery.home-skin-usage.v1";
 const HOME_CAPE_USAGE_KEY = "fishbattery.home-cape-usage.v1";
-
-type SavedSkinEntry = {
-  id: string;
-  name: string;
-  variant: "CLASSIC" | "SLIM";
-  dataUrl: string;
-  createdAt: number;
-};
 
 function readSkinUiSelectionMap(): Record<string, SkinUiSelectionState> {
   try {
@@ -1043,28 +650,28 @@ function getPrimaryMinecraftAccount() {
 // Get selected icon transform payload.
 function getSelectedIconTransformPayload() {
   return {
-    scale: Math.max(0.2, Math.min(5, selectedIconScalePct / 100)),
-    offsetXPct: Math.max(-100, Math.min(100, selectedIconOffsetXPct)),
-    offsetYPct: Math.max(-100, Math.min(100, selectedIconOffsetYPct))
+    scale: Math.max(0.2, Math.min(5, uiState.selectedIconScalePct / 100)),
+    offsetXPct: Math.max(-100, Math.min(100, uiState.selectedIconOffsetXPct)),
+    offsetYPct: Math.max(-100, Math.min(100, uiState.selectedIconOffsetYPct))
   };
 }
 
 // Render icon transform ui.
 function renderIconTransformUi() {
-  instanceIconScale.value = String(selectedIconScalePct);
-  instanceIconScaleValue.textContent = `${selectedIconScalePct}%`;
-  instanceIconOffsetX.value = String(selectedIconOffsetXPct);
-  instanceIconOffsetXValue.textContent = `${selectedIconOffsetXPct}%`;
-  instanceIconOffsetY.value = String(selectedIconOffsetYPct);
-  instanceIconOffsetYValue.textContent = `${selectedIconOffsetYPct}%`;
+  instanceIconScale.value = String(uiState.selectedIconScalePct);
+  instanceIconScaleValue.textContent = `${uiState.selectedIconScalePct}%`;
+  instanceIconOffsetX.value = String(uiState.selectedIconOffsetXPct);
+  instanceIconOffsetXValue.textContent = `${uiState.selectedIconOffsetXPct}%`;
+  instanceIconOffsetY.value = String(uiState.selectedIconOffsetYPct);
+  instanceIconOffsetYValue.textContent = `${uiState.selectedIconOffsetYPct}%`;
   renderIconPreviewTransform();
 }
 
 // Reset selected icon transform.
 function resetSelectedIconTransform() {
-  selectedIconScalePct = 100;
-  selectedIconOffsetXPct = 0;
-  selectedIconOffsetYPct = 0;
+  uiState.selectedIconScalePct = 100;
+  uiState.selectedIconOffsetXPct = 0;
+  uiState.selectedIconOffsetYPct = 0;
   renderIconTransformUi();
 }
 
@@ -1080,16 +687,16 @@ async function setIconPreviewSourceAsync(iconToken: string | null) {
     instanceIconTransformControls.style.display = "none";
     instanceIconPreviewImage.removeAttribute("src");
     instanceIconPreviewStatus.textContent = "Drag image to reposition. Scroll to zoom.";
-    iconPreviewNaturalW = 0;
-    iconPreviewNaturalH = 0;
+    uiState.iconPreviewNaturalW = 0;
+    uiState.iconPreviewNaturalH = 0;
     return;
   }
   instanceIconPreviewWrap.style.display = "";
   instanceIconTransformControls.style.display = "";
   instanceIconPreviewStatus.textContent = "Loading preview...";
   instanceIconPreviewImage.onload = () => {
-    iconPreviewNaturalW = Number(instanceIconPreviewImage.naturalWidth || 0);
-    iconPreviewNaturalH = Number(instanceIconPreviewImage.naturalHeight || 0);
+    uiState.iconPreviewNaturalW = Number(instanceIconPreviewImage.naturalWidth || 0);
+    uiState.iconPreviewNaturalH = Number(instanceIconPreviewImage.naturalHeight || 0);
     instanceIconPreviewStatus.textContent = "Drag image to reposition. Scroll to zoom.";
     instanceIconTransformControls.style.display = "";
     renderIconPreviewTransform();
@@ -1098,8 +705,8 @@ async function setIconPreviewSourceAsync(iconToken: string | null) {
     instanceIconPreviewStatus.textContent = "Could not load preview for this file.";
     instanceIconTransformControls.style.display = "none";
     instanceIconPreviewImage.removeAttribute("src");
-    iconPreviewNaturalW = 0;
-    iconPreviewNaturalH = 0;
+    uiState.iconPreviewNaturalW = 0;
+    uiState.iconPreviewNaturalH = 0;
   };
   try {
     const previewDataUrl = await backend.instancesPreviewIconDataUrl(iconToken);
@@ -1108,8 +715,8 @@ async function setIconPreviewSourceAsync(iconToken: string | null) {
     instanceIconPreviewStatus.textContent = "Could not load preview for this file.";
     instanceIconTransformControls.style.display = "none";
     instanceIconPreviewImage.removeAttribute("src");
-    iconPreviewNaturalW = 0;
-    iconPreviewNaturalH = 0;
+    uiState.iconPreviewNaturalW = 0;
+    uiState.iconPreviewNaturalH = 0;
   }
   renderIconPreviewTransform();
 }
@@ -1119,16 +726,16 @@ function getIconPreviewLayout() {
   const frame = instanceIconPreviewFrame as HTMLElement;
   const frameW = Math.max(1, frame.clientWidth || 240);
   const frameH = Math.max(1, frame.clientHeight || 240);
-  const srcW = Math.max(1, iconPreviewNaturalW || 1);
-  const srcH = Math.max(1, iconPreviewNaturalH || 1);
-  const scale = Math.max(0.2, Math.min(5, selectedIconScalePct / 100));
+  const srcW = Math.max(1, uiState.iconPreviewNaturalW || 1);
+  const srcH = Math.max(1, uiState.iconPreviewNaturalH || 1);
+  const scale = Math.max(0.2, Math.min(5, uiState.selectedIconScalePct / 100));
   const coverScale = Math.max(frameW / srcW, frameH / srcH) * scale;
   const displayW = srcW * coverScale;
   const displayH = srcH * coverScale;
   const maxShiftX = Math.max(0, (displayW - frameW) / 2);
   const maxShiftY = Math.max(0, (displayH - frameH) / 2);
-  const shiftX = (selectedIconOffsetXPct / 100) * maxShiftX;
-  const shiftY = (selectedIconOffsetYPct / 100) * maxShiftY;
+  const shiftX = (uiState.selectedIconOffsetXPct / 100) * maxShiftX;
+  const shiftY = (uiState.selectedIconOffsetYPct / 100) * maxShiftY;
   const left = (frameW - displayW) / 2 + shiftX;
   const top = (frameH - displayH) / 2 + shiftY;
   return { left, top, width: displayW, height: displayH, maxShiftX, maxShiftY };
@@ -1136,7 +743,7 @@ function getIconPreviewLayout() {
 
 // Render icon preview transform.
 function renderIconPreviewTransform() {
-  if (!selectedCreateIconPath || !iconPreviewNaturalW || !iconPreviewNaturalH) return;
+  if (!uiState.selectedCreateIconPath || !uiState.iconPreviewNaturalW || !uiState.iconPreviewNaturalH) return;
   const layout = getIconPreviewLayout();
   instanceIconPreviewImage.style.left = `${layout.left}px`;
   instanceIconPreviewImage.style.top = `${layout.top}px`;
@@ -1173,49 +780,6 @@ async function openUpgradeFlow() {
     alert("Upgrade page could not be opened. Check FISHBATTERY_UPGRADE_URL or BILLING_UPGRADE_URL.");
   }
 }
-
-// ---------------- Settings ----------------
-type AppSettings = {
-  theme: ThemeId;
-  blur: boolean; // maps to :root[data-glass="1"]
-  accentColor: string;
-  surfaceAlpha: number;
-  cornerRadius: number;
-  borderThickness: number;
-  pixelFont: boolean;
-  customBackgroundDataUrl: string;
-  updateChannel: "stable" | "beta";
-  showSnapshots: boolean;
-  autoUpdateMods: boolean;
-  defaultMemoryMb: number;
-  fullscreen: boolean;
-  winW: number;
-  winH: number;
-  jvmArgs: string;
-  preLaunch: string;
-  postExit: string;
-  settingsUpdatedAt: number;
-  cloudSyncEnabled: boolean;
-  cloudSyncAuto: boolean;
-  cloudSyncConflictPolicy: "ask" | "newer-wins" | "prefer-local" | "prefer-cloud";
-  adsConsent: "unknown" | "granted" | "denied";
-  librarySortMode: "recent" | "name" | "version" | "loader";
-  libraryGroupMode: "type" | "source" | "loader" | "version" | "sync" | "none";
-  libraryFilterMode: "all" | "custom" | "modpack" | "imported" | "synced" | "local-only";
-  instanceContentFilter: "all" | "mods" | "resourcepacks" | "shaderpacks" | "updates";
-  instanceWorldsFilter: "all" | "singleplayer" | "servers";
-  logFilterMode: "all" | "info" | "warn" | "error" | "debug";
-  discoverKind: "mods" | "resourcepacks" | "shaderpacks";
-  discoverPlatform: "all" | "modrinth" | "curseforge";
-  discoverSortMode: "relevance" | "downloads" | "updated" | "name";
-  discoverCategory: string;
-  discoverHideInstalled: boolean;
-  discoverVersionLocked: boolean;
-  discoverLoaderLocked: boolean;
-  discoverVersionFilter: string;
-  discoverLoaderFilter: "" | "vanilla" | "fabric" | "quilt" | "forge" | "neoforge";
-  discoverPageSize: number;
-};
 
 const SETTINGS_KEY = "fishbattery.settings";
 
@@ -1437,38 +1001,38 @@ function applySettingsToDom(s: AppSettings) {
 }
 
 function applyUiPreferencesFromSettings(s: AppSettings) {
-  instanceSortMode = s.librarySortMode;
-  instanceGroupMode = s.libraryGroupMode;
-  instanceFilterMode = s.libraryFilterMode;
-  discoverPlatform = s.discoverPlatform;
-  discoverSortMode = s.discoverSortMode;
-  discoverCategory = s.discoverCategory || "all";
-  discoverHideInstalledState = !!s.discoverHideInstalled;
-  discoverVersionLocked = s.discoverVersionLocked !== false;
-  discoverLoaderLocked = s.discoverLoaderLocked !== false;
-  discoverVersionFilter = String(s.discoverVersionFilter || "");
-  discoverLoaderFilter = DISCOVER_LOADER_FILTER_SET.has(s.discoverLoaderFilter as DiscoverLoaderFilter)
+  uiState.instanceSortMode = s.librarySortMode;
+  uiState.instanceGroupMode = s.libraryGroupMode;
+  uiState.instanceFilterMode = s.libraryFilterMode;
+  uiState.discoverPlatform = s.discoverPlatform;
+  uiState.discoverSortMode = s.discoverSortMode;
+  uiState.discoverCategory = s.discoverCategory || "all";
+  uiState.discoverHideInstalledState = !!s.discoverHideInstalled;
+  uiState.discoverVersionLocked = s.discoverVersionLocked !== false;
+  uiState.discoverLoaderLocked = s.discoverLoaderLocked !== false;
+  uiState.discoverVersionFilter = String(s.discoverVersionFilter || "");
+  uiState.discoverLoaderFilter = DISCOVER_LOADER_FILTER_SET.has(s.discoverLoaderFilter as DiscoverLoaderFilter)
     ? (s.discoverLoaderFilter as DiscoverLoaderFilter)
     : "";
-  discoverPageSize = DISCOVER_PAGE_SIZE_SET.has(Number(s.discoverPageSize))
+  uiState.discoverPageSize = DISCOVER_PAGE_SIZE_SET.has(Number(s.discoverPageSize))
     ? Number(s.discoverPageSize)
     : defaultSettings.discoverPageSize;
 
-  sortInstances.value = instanceSortMode;
-  groupInstances.value = instanceGroupMode;
-  filterInstances.value = instanceFilterMode;
+  sortInstances.value = uiState.instanceSortMode;
+  groupInstances.value = uiState.instanceGroupMode;
+  filterInstances.value = uiState.instanceFilterMode;
 
   setInstanceContentFilter(s.instanceContentFilter);
   setInstanceWorldsFilter(s.instanceWorldsFilter);
   setLogFilterMode(s.logFilterMode);
   setDiscoverKind(s.discoverKind);
 
-  discoverPlatformSelect.value = discoverPlatform;
-  discoverSortSelect.value = discoverSortMode;
-  discoverPageSizeSelect.value = String(discoverPageSize);
-  discoverHideInstalled.checked = discoverHideInstalledState;
-  discoverVersionSelect.style.display = discoverVersionLocked ? "none" : "";
-  discoverLoaderSelect.style.display = discoverLoaderLocked ? "none" : "";
+  discoverPlatformSelect.value = uiState.discoverPlatform;
+  discoverSortSelect.value = uiState.discoverSortMode;
+  discoverPageSizeSelect.value = String(uiState.discoverPageSize);
+  discoverHideInstalled.checked = uiState.discoverHideInstalledState;
+  discoverVersionSelect.style.display = uiState.discoverVersionLocked ? "none" : "";
+  discoverLoaderSelect.style.display = uiState.discoverLoaderLocked ? "none" : "";
 }
 
 function saveUiPreferences(patch: Partial<AppSettings>) {
@@ -1486,23 +1050,23 @@ function setInstanceUploadMenuOpen(open: boolean) {
 }
 
 function setActiveInstanceContentMenu(menu: HTMLElement | null, button: HTMLButtonElement | null, open: boolean) {
-  if (activeInstanceContentMenu && activeInstanceContentMenu !== menu) {
-    activeInstanceContentMenu.classList.remove("open");
+  if (uiState.activeInstanceContentMenu && uiState.activeInstanceContentMenu !== menu) {
+    uiState.activeInstanceContentMenu.classList.remove("open");
   }
-  if (activeInstanceContentMenuButton && activeInstanceContentMenuButton !== button) {
-    activeInstanceContentMenuButton.setAttribute("aria-expanded", "false");
+  if (uiState.activeInstanceContentMenuButton && uiState.activeInstanceContentMenuButton !== button) {
+    uiState.activeInstanceContentMenuButton.setAttribute("aria-expanded", "false");
   }
   if (!menu || !button || !open) {
-    if (activeInstanceContentMenu) activeInstanceContentMenu.classList.remove("open");
-    if (activeInstanceContentMenuButton) activeInstanceContentMenuButton.setAttribute("aria-expanded", "false");
-    activeInstanceContentMenu = null;
-    activeInstanceContentMenuButton = null;
+    if (uiState.activeInstanceContentMenu) uiState.activeInstanceContentMenu.classList.remove("open");
+    if (uiState.activeInstanceContentMenuButton) uiState.activeInstanceContentMenuButton.setAttribute("aria-expanded", "false");
+    uiState.activeInstanceContentMenu = null;
+    uiState.activeInstanceContentMenuButton = null;
     return;
   }
   menu.classList.add("open");
   button.setAttribute("aria-expanded", "true");
-  activeInstanceContentMenu = menu;
-  activeInstanceContentMenuButton = button;
+  uiState.activeInstanceContentMenu = menu;
+  uiState.activeInstanceContentMenuButton = button;
 }
 
 function normalizeStoredWindowSize(width: number, height: number) {
@@ -1548,15 +1112,15 @@ async function applyNativeWindowSettings(s: AppSettings, opts?: { restoreFullscr
 // ---------------- Utilities ----------------
 // Lines for one instance (its game output plus launcher-wide messages).
 function logLinesForInstance(instanceId: string | null): string[] {
-  return launchLogBuffer
+  return uiState.launchLogBuffer
     .filter((entry) => !instanceId || entry.instanceId === null || entry.instanceId === instanceId)
     .map((entry) => entry.line);
 }
 
 function appendLog(line: string, instanceId: string | null = null) {
-  launchLogBuffer.push({ instanceId, line });
-  if (launchLogBuffer.length > LAUNCH_LOG_LIMIT) {
-    launchLogBuffer = launchLogBuffer.slice(launchLogBuffer.length - LAUNCH_LOG_LIMIT);
+  uiState.launchLogBuffer.push({ instanceId, line });
+  if (uiState.launchLogBuffer.length > LAUNCH_LOG_LIMIT) {
+    uiState.launchLogBuffer = uiState.launchLogBuffer.slice(uiState.launchLogBuffer.length - LAUNCH_LOG_LIMIT);
   }
   renderSessionLogs();
   const status = summarizeLogForStatus(line);
@@ -1566,14 +1130,14 @@ function appendLog(line: string, instanceId: string | null = null) {
 function renderSessionLogs() {
   if (!logsEl) return;
   const query = String(instanceLogsSearch?.value || "").trim().toLowerCase();
-  const visible = logLinesForInstance(selectedInstanceId).filter((line) => {
+  const visible = logLinesForInstance(uiState.selectedInstanceId).filter((line) => {
     const lower = String(line || "").toLowerCase();
     if (query && !lower.includes(query)) return false;
-    if (logFilterMode === "all") return true;
-    if (logFilterMode === "error") return /\berror\b|\bfailed\b|\bexception\b/.test(lower);
-    if (logFilterMode === "warn") return /\bwarn\b|\bwarning\b/.test(lower);
-    if (logFilterMode === "debug") return /\bdebug\b|\btrace\b/.test(lower);
-    if (logFilterMode === "info") {
+    if (uiState.logFilterMode === "all") return true;
+    if (uiState.logFilterMode === "error") return /\berror\b|\bfailed\b|\bexception\b/.test(lower);
+    if (uiState.logFilterMode === "warn") return /\bwarn\b|\bwarning\b/.test(lower);
+    if (uiState.logFilterMode === "debug") return /\bdebug\b|\btrace\b/.test(lower);
+    if (uiState.logFilterMode === "info") {
       return !/\berror\b|\bfailed\b|\bexception\b|\bwarn\b|\bwarning\b|\bdebug\b|\btrace\b/.test(lower);
     }
     return true;
@@ -1588,9 +1152,9 @@ function setStartupProgress(detail: string, title = "Launching launcher") {
 }
 
 function forceRevealStartupShell(reason?: string) {
-  if (startupRevealStarted) return;
-  startupRevealStarted = true;
-  startupReady = true;
+  if (uiState.startupRevealStarted) return;
+  uiState.startupRevealStarted = true;
+  uiState.startupReady = true;
   if (reason) {
     appendLog(`[startup] ${reason}`);
   }
@@ -1607,19 +1171,19 @@ function forceRevealStartupShell(reason?: string) {
 // Set status.
 function setStatus(text: string) {
   statusText.textContent = text || "";
-  if (!startupReady && text) {
+  if (!uiState.startupReady && text) {
     const detail = text === "Loading..." ? "Preparing your library and services..." : text;
     setStartupProgress(detail);
   }
 }
 
 async function revealStartupShell() {
-  if (startupRevealStarted) return;
-  startupRevealStarted = true;
-  startupReady = true;
-  if (startupEmergencyRevealTimer != null) {
-    window.clearTimeout(startupEmergencyRevealTimer);
-    startupEmergencyRevealTimer = null;
+  if (uiState.startupRevealStarted) return;
+  uiState.startupRevealStarted = true;
+  uiState.startupReady = true;
+  if (uiState.startupEmergencyRevealTimer != null) {
+    window.clearTimeout(uiState.startupEmergencyRevealTimer);
+    uiState.startupEmergencyRevealTimer = null;
   }
   setStartupProgress("Your launcher is ready.");
   windowTopbar.classList.remove("appStartupHidden");
@@ -1657,21 +1221,21 @@ function setModalBusy(visible: boolean, title = "Working...", detail = "Please w
 }
 
 function syncUpdaterBusyBanner() {
-  if (!updaterBusyIntent) return;
+  if (!uiState.updaterBusyIntent) return;
 
-  if (updaterBusyIntent === "download") {
-    if (updaterState.status === "downloading") {
-      const pct = Number(updaterState.progressPercent ?? 0);
+  if (uiState.updaterBusyIntent === "download") {
+    if (uiState.updaterState.status === "downloading") {
+      const pct = Number(uiState.updaterState.progressPercent ?? 0);
       setGlobalActionBusy(true, "Downloading update", `Downloading update... ${pct.toFixed(1)}%`);
       return;
     }
-    if (updaterState.status === "downloaded") {
-      updaterBusyIntent = null;
+    if (uiState.updaterState.status === "downloaded") {
+      uiState.updaterBusyIntent = null;
       setGlobalActionBusy(false);
       return;
     }
-    if (updaterState.status === "error") {
-      updaterBusyIntent = null;
+    if (uiState.updaterState.status === "error") {
+      uiState.updaterBusyIntent = null;
       setGlobalActionBusy(false);
       return;
     }
@@ -1679,8 +1243,8 @@ function syncUpdaterBusyBanner() {
     return;
   }
 
-  if (updaterState.status === "error") {
-    updaterBusyIntent = null;
+  if (uiState.updaterState.status === "error") {
+    uiState.updaterBusyIntent = null;
     setGlobalActionBusy(false);
     return;
   }
@@ -1692,13 +1256,13 @@ async function withGlobalActionProgress<T>(
   detail: string,
   work: (update?: (nextDetail: string) => void) => Promise<T>
 ): Promise<T> {
-  globalBusyDepth += 1;
+  uiState.globalBusyDepth += 1;
   setGlobalActionBusy(true, title, detail);
   try {
     return await work((nextDetail) => setGlobalActionBusy(true, title, nextDetail));
   } finally {
-    globalBusyDepth = Math.max(0, globalBusyDepth - 1);
-    if (globalBusyDepth === 0) setGlobalActionBusy(false);
+    uiState.globalBusyDepth = Math.max(0, uiState.globalBusyDepth - 1);
+    if (uiState.globalBusyDepth === 0) setGlobalActionBusy(false);
   }
 }
 
@@ -1707,20 +1271,20 @@ async function withModalProgress<T>(
   detail: string,
   work: (update?: (nextDetail: string) => void) => Promise<T>
 ): Promise<T> {
-  modalBusyDepth += 1;
+  uiState.modalBusyDepth += 1;
   setModalBusy(true, title, detail);
   setGlobalActionBusy(true, title, detail);
-  globalBusyDepth += 1;
+  uiState.globalBusyDepth += 1;
   try {
     return await work((nextDetail) => {
       setModalBusy(true, title, nextDetail);
       setGlobalActionBusy(true, title, nextDetail);
     });
   } finally {
-    modalBusyDepth = Math.max(0, modalBusyDepth - 1);
-    if (modalBusyDepth === 0) setModalBusy(false);
-    globalBusyDepth = Math.max(0, globalBusyDepth - 1);
-    if (globalBusyDepth === 0) setGlobalActionBusy(false);
+    uiState.modalBusyDepth = Math.max(0, uiState.modalBusyDepth - 1);
+    if (uiState.modalBusyDepth === 0) setModalBusy(false);
+    uiState.globalBusyDepth = Math.max(0, uiState.globalBusyDepth - 1);
+    if (uiState.globalBusyDepth === 0) setGlobalActionBusy(false);
   }
 }
 
@@ -1788,13 +1352,13 @@ async function runTrackedInstall<T>(
 
 // Render debug logs visibility.
 function renderDebugLogsVisibility() {
-  logsEl.style.display = selectedInstanceTab === "logs" ? "" : "none";
+  logsEl.style.display = uiState.selectedInstanceTab === "logs" ? "" : "none";
   renderSessionLogs();
 }
 
 // Render launch diagnosis.
 function renderLaunchDiagnosis(diag: any | null) {
-  latestDiagnosis = diag;
+  uiState.latestDiagnosis = diag;
   if (!diag) {
     launchDiagnosis.style.display = "none";
     launchDiagnosis.textContent = "";
@@ -1815,7 +1379,7 @@ function renderLaunchDiagnosis(diag: any | null) {
 // Run launch diagnosis.
 async function runLaunchDiagnosis(instanceId: string | null) {
   if (!instanceId) return null;
-  const instanceLines = launchLogBuffer.filter((entry) => entry.instanceId === instanceId).map((entry) => entry.line);
+  const instanceLines = uiState.launchLogBuffer.filter((entry) => entry.instanceId === instanceId).map((entry) => entry.line);
   const diag = await backend.launchDiagnose(instanceId, instanceLines);
   renderLaunchDiagnosis(diag);
   appendLog(`[diagnostics] ${diag.summary}`, instanceId);
@@ -1851,14 +1415,14 @@ async function maybeOfferRollback(instanceId: string, diag: any | null) {
 
 // Guarded.
 async function guarded(fn: () => Promise<void>) {
-  if (busy) return;
-  busy = true;
+  if (uiState.busy) return;
+  uiState.busy = true;
   void renderSponsoredBannerState();
   renderConsentBannerState();
   try {
     await fn();
   } finally {
-    busy = false;
+    uiState.busy = false;
     void renderSponsoredBannerState();
     renderConsentBannerState();
   }
@@ -1881,8 +1445,8 @@ function hasAdMeasurementConsent(): boolean {
 // Should hide sponsored banner.
 async function shouldHideSponsoredBanner() {
   if (hasAdsFreeSubscription()) return true;
-  if (busy) return true;
-  if (latestDiagnosis?.severity === "critical") return true;
+  if (uiState.busy) return true;
+  if (uiState.latestDiagnosis?.severity === "critical") return true;
   const currentInstanceId = getLaunchContextInstanceId();
   if (!currentInstanceId) return false;
   try {
@@ -1894,7 +1458,7 @@ async function shouldHideSponsoredBanner() {
 
 // Load sponsored banners from feed.
 async function loadSponsoredBannersFromFeed() {
-  const previousId = String(sponsoredCurrentEntry?.id || "").trim();
+  const previousId = String(uiState.sponsoredCurrentEntry?.id || "").trim();
   const apiBases = adsApiBases();
   const seen = new Set<string>();
   for (const base of apiBases) {
@@ -1942,21 +1506,21 @@ async function loadSponsoredBannersFromFeed() {
         });
       if (mapped.length) {
         localStorage.setItem("fishbattery.apiBaseResolved", base);
-        sponsoredBanners = mapped;
+        uiState.sponsoredBanners = mapped;
         const preservedIndex = previousId ? mapped.findIndex((x) => String(x.id || "").trim() === previousId) : -1;
-        sponsoredIndex = preservedIndex >= 0 ? preservedIndex : 0;
-        sponsoredCurrentEntry = mapped[sponsoredIndex] || mapped[0] || null;
-        sponsoredCurrentLink = sponsoredCurrentEntry?.link || mapped[0].link || "";
-        localStorage.setItem(SPONSORED_INDEX_KEY, String(sponsoredIndex));
+        uiState.sponsoredIndex = preservedIndex >= 0 ? preservedIndex : 0;
+        uiState.sponsoredCurrentEntry = mapped[uiState.sponsoredIndex] || mapped[0] || null;
+        uiState.sponsoredCurrentLink = uiState.sponsoredCurrentEntry?.link || mapped[0].link || "";
+        localStorage.setItem(SPONSORED_INDEX_KEY, String(uiState.sponsoredIndex));
         return;
       }
     } catch {
       // try next api base
     }
   }
-  sponsoredBanners = [];
-  sponsoredCurrentEntry = null;
-  sponsoredCurrentLink = "";
+  uiState.sponsoredBanners = [];
+  uiState.sponsoredCurrentEntry = null;
+  uiState.sponsoredCurrentLink = "";
 }
 
 function getAdEventSessionId(): string {
@@ -2014,8 +1578,8 @@ function isSponsoredBannerActivelyRenderable() {
 function maybeTrackSponsoredImpression(entry: SponsoredBanner | null) {
   if (!hasAdMeasurementConsent() || !entry?.id) return;
   if (!isSponsoredBannerActivelyRenderable()) return;
-  if (sponsoredLastImpressionId === entry.id) return;
-  sponsoredLastImpressionId = entry.id;
+  if (uiState.sponsoredLastImpressionId === entry.id) return;
+  uiState.sponsoredLastImpressionId = entry.id;
   appendLog(`[sponsored] Impression: ${entry.id}`);
   void postLauncherAdEvent("impression", entry.id);
 }
@@ -2045,7 +1609,7 @@ async function renderSponsoredBannerState(advance = false) {
   sidebarSponsoredNote.style.display = "";
   sidebarSponsoredUpgrade.style.display = "";
 
-  if (!sponsoredBanners.length) {
+  if (!uiState.sponsoredBanners.length) {
     sidebarSponsoredBy.textContent = "Sponsor";
     sidebarSponsoredTitle.textContent = "No sponsored content right now";
     sidebarSponsoredBody.textContent = "Ads help us maintain the launcher. Check back soon.";
@@ -2063,22 +1627,22 @@ async function renderSponsoredBannerState(advance = false) {
   sidebarSponsored.style.display = hide ? "none" : "";
   if (hide) return;
 
-  const currentId = String(sponsoredCurrentEntry?.id || "").trim();
+  const currentId = String(uiState.sponsoredCurrentEntry?.id || "").trim();
   const currentIndexById = currentId
-    ? sponsoredBanners.findIndex((item) => String(item.id || "").trim() === currentId)
+    ? uiState.sponsoredBanners.findIndex((item) => String(item.id || "").trim() === currentId)
     : -1;
   if (currentIndexById >= 0) {
-    sponsoredIndex = currentIndexById;
-    sponsoredCurrentEntry = sponsoredBanners[currentIndexById];
-  } else if (!sponsoredCurrentEntry) {
-    sponsoredIndex = Math.max(0, Math.min(sponsoredIndex, sponsoredBanners.length - 1));
-    sponsoredCurrentEntry = sponsoredBanners[sponsoredIndex];
-  } else if (advance && sponsoredBanners.length > 1) {
-    sponsoredIndex = (sponsoredIndex + 1) % sponsoredBanners.length;
-    sponsoredCurrentEntry = sponsoredBanners[sponsoredIndex];
-    localStorage.setItem(SPONSORED_INDEX_KEY, String(sponsoredIndex));
+    uiState.sponsoredIndex = currentIndexById;
+    uiState.sponsoredCurrentEntry = uiState.sponsoredBanners[currentIndexById];
+  } else if (!uiState.sponsoredCurrentEntry) {
+    uiState.sponsoredIndex = Math.max(0, Math.min(uiState.sponsoredIndex, uiState.sponsoredBanners.length - 1));
+    uiState.sponsoredCurrentEntry = uiState.sponsoredBanners[uiState.sponsoredIndex];
+  } else if (advance && uiState.sponsoredBanners.length > 1) {
+    uiState.sponsoredIndex = (uiState.sponsoredIndex + 1) % uiState.sponsoredBanners.length;
+    uiState.sponsoredCurrentEntry = uiState.sponsoredBanners[uiState.sponsoredIndex];
+    localStorage.setItem(SPONSORED_INDEX_KEY, String(uiState.sponsoredIndex));
   }
-  const entry = sponsoredCurrentEntry;
+  const entry = uiState.sponsoredCurrentEntry;
   if (!entry) return;
   const hasEmbed = hasAdMeasurementConsent() && !!entry.embedUrl;
   sidebarSponsoredTitle.textContent = entry.title || "Sponsored";
@@ -2105,7 +1669,7 @@ async function renderSponsoredBannerState(advance = false) {
   const ctaTarget = String(entry.link || "").trim();
   sidebarSponsoredCta.style.display = ctaTarget ? "" : "none";
   sidebarSponsoredCta.textContent = ctaText;
-  sponsoredCurrentLink = ctaTarget;
+  uiState.sponsoredCurrentLink = ctaTarget;
   maybeTrackSponsoredImpression(entry);
 }
 
@@ -2116,8 +1680,8 @@ function renderConsentBannerState() {
 }
 
 function ensureSponsoredRotation() {
-  if (sponsoredRotateTimer != null) return;
-  sponsoredRotateTimer = window.setInterval(() => {
+  if (uiState.sponsoredRotateTimer != null) return;
+  uiState.sponsoredRotateTimer = window.setInterval(() => {
     void (async () => {
       await loadSponsoredBannersFromFeed();
       await renderSponsoredBannerState();
@@ -2125,7 +1689,7 @@ function ensureSponsoredRotation() {
   }, SPONSORED_ROTATE_MS);
 }
 
-function getLibrarySurfaceView(surface = librarySurface) {
+function getLibrarySurfaceView(surface = uiState.librarySurface) {
   if (surface === "instance") return viewInstance;
   if (surface === "discover") return viewDiscover;
   return viewLibrary;
@@ -2141,19 +1705,19 @@ function getContentViewForPage(which: "home" | "library" | "capes" | "playit" | 
 
 function updateLibraryTopbarToolsVisibility() {
   if (!libraryTopbarTools) return;
-  libraryTopbarTools.style.display = activeView === "library" && librarySurface === "library" ? "" : "none";
+  libraryTopbarTools.style.display = uiState.activeView === "library" && uiState.librarySurface === "library" ? "" : "none";
 }
 
 function switchContentView(nextView: HTMLElement | null, immediate = false) {
   if (!nextView) return;
 
   const currentView =
-    activeContentView && activeContentView.style.display !== "none"
-      ? activeContentView
+    uiState.activeContentView && uiState.activeContentView.style.display !== "none"
+      ? uiState.activeContentView
       : contentViews.find((view) => view.style.display !== "none") || null;
 
   if (!currentView || currentView === nextView || immediate || prefersReducedMotion()) {
-    contentTransitionToken += 1;
+    uiState.contentTransitionToken += 1;
     for (const view of contentViews) {
       const isActive = view === nextView;
       view.style.display = isActive ? "" : "none";
@@ -2161,12 +1725,12 @@ function switchContentView(nextView: HTMLElement | null, immediate = false) {
       view.classList.remove("contentPanelEntering", "contentPanelLeaving");
       view.setAttribute("aria-hidden", isActive ? "false" : "true");
     }
-    activeContentView = nextView;
+    uiState.activeContentView = nextView;
     return;
   }
 
-  const token = ++contentTransitionToken;
-  activeContentView = nextView;
+  const token = ++uiState.contentTransitionToken;
+  uiState.activeContentView = nextView;
 
   nextView.style.display = "";
   nextView.setAttribute("aria-hidden", "false");
@@ -2187,14 +1751,14 @@ function switchContentView(nextView: HTMLElement | null, immediate = false) {
 
   void nextView.offsetWidth;
   window.requestAnimationFrame(() => {
-    if (token !== contentTransitionToken) return;
+    if (token !== uiState.contentTransitionToken) return;
     nextView.classList.add("contentPanelActive");
     nextView.classList.remove("contentPanelEntering");
     currentView.classList.remove("contentPanelActive");
   });
 
   window.setTimeout(() => {
-    if (token !== contentTransitionToken) return;
+    if (token !== uiState.contentTransitionToken) return;
     currentView.style.display = "none";
     currentView.classList.remove("contentPanelLeaving");
     currentView.setAttribute("aria-hidden", "true");
@@ -2205,8 +1769,8 @@ function switchContentView(nextView: HTMLElement | null, immediate = false) {
 
 // Set view.
 function setView(which: "home" | "library" | "capes" | "playit" | "settings") {
-  activeView = which;
-  switchContentView(getContentViewForPage(which), !activeContentView);
+  uiState.activeView = which;
+  switchContentView(getContentViewForPage(which), !uiState.activeContentView);
   updateLibraryTopbarToolsVisibility();
   navHome.classList.toggle("active", which === "home");
   navLibrary.classList.toggle("active", which === "library");
@@ -2292,7 +1856,7 @@ async function refreshSidebarCharacterPreview(forceRefreshOfficial = false) {
 // Render capes view.
 // "Show my cape to other Fishbattery players" (on by default). Rendered immediately with the
 // default and updated once the API answers, so the capes page never waits on it.
-let capeSharingCache: { enabled: boolean; profiles: string[] } | null = null;
+uiState.capeSharingCache = null;
 
 function capeSharingHelpText(profiles: string[]) {
   const base = "Players using Fishbattery see your launcher cape in-game.";
@@ -2302,7 +1866,7 @@ function capeSharingHelpText(profiles: string[]) {
 }
 
 function buildCapeSharingRow() {
-  const cached = capeSharingCache;
+  const cached = uiState.capeSharingCache;
   const { row, left } = makeRow(
     "Show my cape to other Fishbattery players",
     capeSharingHelpText(cached?.profiles ?? [])
@@ -2316,11 +1880,11 @@ function buildCapeSharingRow() {
     void backend
       .launcherAccountSetCapeSharing(enabled)
       .then((next: any) => {
-        capeSharingCache = {
+        uiState.capeSharingCache = {
           enabled: next.enabled,
           profiles: (next.minecraftProfiles || []).map((p: any) => p.name || p.uuid)
         };
-        if (help) help.textContent = capeSharingHelpText(capeSharingCache.profiles);
+        if (help) help.textContent = capeSharingHelpText(uiState.capeSharingCache.profiles);
         setStatus(enabled ? "Other Fishbattery players can now see your cape." : "Your cape is now hidden from other players.");
       })
       .catch((err: unknown) => {
@@ -2338,11 +1902,11 @@ function buildCapeSharingRow() {
   void backend
     .launcherAccountGetCapeSharing()
     .then((current: any) => {
-      capeSharingCache = {
+      uiState.capeSharingCache = {
         enabled: current.enabled,
         profiles: (current.minecraftProfiles || []).map((p: any) => p.name || p.uuid)
       };
-      if (help) help.textContent = capeSharingHelpText(capeSharingCache.profiles);
+      if (help) help.textContent = capeSharingHelpText(uiState.capeSharingCache.profiles);
       const input = sw.querySelector("input") as HTMLInputElement | null;
       if (input && input.checked !== current.enabled) {
         busy = true; // reflect the server state without saving it back
@@ -3090,15 +2654,15 @@ async function renderCapesView(forceRefresh = false, officialStateOverride: any 
 
 }
 const characterRenderCache = new Map<string, string | null>();
-let blankSkinDataUrlCache: string | null = null;
+uiState.blankSkinDataUrlCache = null;
 
 function getBlankSkinDataUrl() {
-  if (blankSkinDataUrlCache) return blankSkinDataUrlCache;
+  if (uiState.blankSkinDataUrlCache) return uiState.blankSkinDataUrlCache;
   const canvas = document.createElement("canvas");
   canvas.width = 64;
   canvas.height = 64;
-  blankSkinDataUrlCache = canvas.toDataURL("image/png");
-  return blankSkinDataUrlCache;
+  uiState.blankSkinDataUrlCache = canvas.toDataURL("image/png");
+  return uiState.blankSkinDataUrlCache;
 }
 
 function mountInteractiveTilePreview(
@@ -3312,8 +2876,8 @@ function setCreateFlowBadgeText(text: string, tone: "neutral" | "accent" | "sour
 }
 
 function updateCreateFlowHeader() {
-  if (modalMode === "edit" && editInstanceId) {
-    const inst = (state.instances?.instances ?? []).find((item: any) => String(item?.id || "") === String(editInstanceId || "")) ?? null;
+  if (uiState.modalMode === "edit" && uiState.editInstanceId) {
+    const inst = (state.instances?.instances ?? []).find((item: any) => String(item?.id || "") === String(uiState.editInstanceId || "")) ?? null;
     createFlowStepLabel.textContent = "Instance";
     createFlowTitle.textContent = inst?.name || "Instance configuration";
     createFlowDescription.textContent = `${humanizeLoader(getInstanceDisplayLoader(inst))} • Minecraft ${inst?.mcVersion || "unknown"} • ${getInstanceSourceLabel(inst)}`;
@@ -3322,16 +2886,16 @@ function updateCreateFlowHeader() {
   }
 
   createFlowStepLabel.textContent = "Step 2";
-  if (createSource === "import") {
+  if (uiState.createSource === "import") {
     createFlowTitle.textContent = "Import instance";
     createFlowDescription.textContent = "Bring in launcher profiles, exported archives, or local pack files without rebuilding the setup manually.";
     setCreateFlowBadgeText("Import", "source");
     return;
   }
-  if (createSource !== "custom") {
+  if (uiState.createSource !== "custom") {
     createFlowTitle.textContent = "Modpack base";
     createFlowDescription.textContent = "Browse across Fishbattery-supported providers, compare packs quickly, and create a clean isolated instance.";
-    setCreateFlowBadgeText(getInstanceSourceLabel({ sourcePlatform: createSource }), "source");
+    setCreateFlowBadgeText(getInstanceSourceLabel({ sourcePlatform: uiState.createSource }), "source");
     return;
   }
   createFlowTitle.textContent = "Custom setup";
@@ -3340,8 +2904,8 @@ function updateCreateFlowHeader() {
 }
 
 function setCreateFlowStage(nextStage: CreateFlowStage) {
-  createFlowStage = nextStage;
-  const isCreateMode = modalMode === "create";
+  uiState.createFlowStage = nextStage;
+  const isCreateMode = uiState.modalMode === "create";
   const showIntro = isCreateMode && nextStage === "select";
   if (createFlowIntro) createFlowIntro.style.display = showIntro ? "" : "none";
   if (createFlowWorkspace) createFlowWorkspace.style.display = showIntro ? "none" : "";
@@ -3354,7 +2918,7 @@ function setCreateFlowStage(nextStage: CreateFlowStage) {
     }
   }
   if (btnCreateFlowBack) btnCreateFlowBack.style.display = isCreateMode && !showIntro ? "" : "none";
-  if (createSourceField) createSourceField.style.display = modalMode === "edit" ? "none" : showIntro ? "none" : "";
+  if (createSourceField) createSourceField.style.display = uiState.modalMode === "edit" ? "none" : showIntro ? "none" : "";
   modalCreate.style.display = showIntro ? "none" : "";
   modalCancel.textContent = showIntro ? "Close" : "Cancel";
   updateCreateFlowHeader();
@@ -3379,8 +2943,8 @@ function animateSettingsPanelSwap(activePanel: HTMLElement | null) {
 }
 
 function editedInstanceLoader(): LoaderKind {
-  if (!editInstanceId) return "fabric";
-  const inst = (state.instances?.instances ?? []).find((x: any) => String(x.id) === String(editInstanceId)) ?? null;
+  if (!uiState.editInstanceId) return "fabric";
+  const inst = (state.instances?.instances ?? []).find((x: any) => String(x.id) === String(uiState.editInstanceId)) ?? null;
   return getInstanceDisplayLoader(inst);
 }
 
@@ -3389,8 +2953,8 @@ function setModalTab(which: ModalTabId) {
   if (!modalTabGeneral || !modalPanelGeneral) {
     return;
   }
-  const isCreateMode = modalMode === "create";
-  activeModalTab = "general";
+  const isCreateMode = uiState.modalMode === "create";
+  uiState.activeModalTab = "general";
 
   modalTabGeneral.textContent = isCreateMode ? "Create" : "Edit";
   modalTabGeneral.classList.add("active");
@@ -3412,10 +2976,6 @@ function formatPresetLabel(presetId: string | null | undefined) {
   const preset = (INSTANCE_PRESETS as Record<string, InstancePreset>)[id];
   return preset?.name || id;
 }
-
-type DerivedInstanceType = "custom" | "modpack" | "imported";
-
-type DiscoverCategoryDef = { id: string; label: string; keywords: string[] };
 
 const DISCOVER_MOD_CATEGORIES: DiscoverCategoryDef[] = [
   { id: "all", label: "All categories", keywords: [] },
@@ -3544,7 +3104,7 @@ function getInstanceCreatedMs(inst: any) {
 }
 
 function invalidateHomeData() {
-  homeDataCache = null;
+  uiState.homeDataCache = null;
 }
 
 function createHomeSection(
@@ -3665,8 +3225,8 @@ async function getHomeStyleFallbacks() {
 
 async function collectHomeData(force = false) {
   const now = Date.now();
-  if (!force && homeDataCache && now - homeDataCache.fetchedAt < 45000) {
-    return homeDataCache.data;
+  if (!force && uiState.homeDataCache && now - uiState.homeDataCache.fetchedAt < 45000) {
+    return uiState.homeDataCache.data;
   }
 
   const instances = Array.isArray(state.instances?.instances) ? state.instances.instances : [];
@@ -3748,7 +3308,7 @@ async function collectHomeData(force = false) {
     }
   }
 
-  const syncedWorlds = cloudWorldSyncState.items
+  const syncedWorlds = uiState.cloudWorldSyncState.items
     .map((item) => {
       const instance = instances.find((inst: any) => String(inst?.id || "") === String(item.instanceId || ""));
       if (!instance) return null;
@@ -3836,7 +3396,7 @@ async function collectHomeData(force = false) {
     discoverPacks,
     instanceIcons
   };
-  homeDataCache = { fetchedAt: now, data };
+  uiState.homeDataCache = { fetchedAt: now, data };
   return data;
 }
 
@@ -3844,7 +3404,7 @@ async function openHomeFeaturedPack(pack: any) {
   if (!pack) return;
   if (pack.source === "modrinth") {
     await openCreateInstanceModal("modrinth", "details");
-    selectedModrinthPack = {
+    uiState.selectedModrinthPack = {
       projectId: pack.id,
       title: pack.title,
       latestVersionId: pack.latestVersionId || undefined,
@@ -3855,14 +3415,14 @@ async function openHomeFeaturedPack(pack: any) {
     return;
   }
   await openCreateInstanceModal("curseforge", "details");
-  selectedProviderPack = { id: pack.id, name: pack.title, iconUrl: pack.iconUrl || null };
+  uiState.selectedProviderPack = { id: pack.id, name: pack.title, iconUrl: pack.iconUrl || null };
   providerSearchInput.value = pack.title;
   await runProviderSearch();
 }
 
 async function renderHomeView(force = false) {
   if (!homePanelRoot) return;
-  const generation = ++renderHomeGeneration;
+  const generation = ++uiState.renderHomeGeneration;
   const activeMc = getPrimaryMinecraftAccount();
   homePanelRoot.innerHTML = `
     <div class="homeHero">
@@ -3891,7 +3451,7 @@ async function renderHomeView(force = false) {
   if (homeImportPack) homeImportPack.onclick = () => btnImport.click();
 
   const data = await collectHomeData(force);
-  if (generation !== renderHomeGeneration) return;
+  if (generation !== uiState.renderHomeGeneration) return;
   const homeLaunchInstances = Array.from(
     new Map(
       [...data.latestInstances, ...data.recentActivity.map((item: any) => item.instance)]
@@ -3900,7 +3460,7 @@ async function renderHomeView(force = false) {
     ).values()
   );
   const homeRunningSnapshot = await getRunningSnapshot(homeLaunchInstances);
-  if (generation !== renderHomeGeneration) return;
+  if (generation !== uiState.renderHomeGeneration) return;
 
   homePanelRoot.innerHTML = "";
 
@@ -4252,11 +3812,11 @@ async function renderHomeView(force = false) {
 
 function matchesInstanceFilter(inst: any) {
   const type = deriveInstanceType(inst);
-  if (instanceFilterMode === "custom") return type === "custom";
-  if (instanceFilterMode === "modpack") return type === "modpack";
-  if (instanceFilterMode === "imported") return type === "imported";
-  if (instanceFilterMode === "synced") return inst?.syncEnabled !== false;
-  if (instanceFilterMode === "local-only") return inst?.syncEnabled === false;
+  if (uiState.instanceFilterMode === "custom") return type === "custom";
+  if (uiState.instanceFilterMode === "modpack") return type === "modpack";
+  if (uiState.instanceFilterMode === "imported") return type === "imported";
+  if (uiState.instanceFilterMode === "synced") return inst?.syncEnabled !== false;
+  if (uiState.instanceFilterMode === "local-only") return inst?.syncEnabled === false;
   return true;
 }
 
@@ -4285,22 +3845,22 @@ function getInstanceGroupLabel(inst: any, mode: InstanceGroupMode) {
 
 function cacheSelectedInstanceSnapshot(instance: any) {
   if (!instance || typeof instance !== "object") {
-    selectedInstanceSnapshot = null;
+    uiState.selectedInstanceSnapshot = null;
     return null;
   }
-  selectedInstanceSnapshot = { ...(selectedInstanceSnapshot || {}), ...instance };
-  return selectedInstanceSnapshot;
+  uiState.selectedInstanceSnapshot = { ...(uiState.selectedInstanceSnapshot || {}), ...instance };
+  return uiState.selectedInstanceSnapshot;
 }
 
 function getSelectedInstance() {
-  const currentId = String(selectedInstanceId || "").trim();
-  if (!currentId) return selectedInstanceSnapshot;
+  const currentId = String(uiState.selectedInstanceId || "").trim();
+  if (!currentId) return uiState.selectedInstanceSnapshot;
   const live = (state.instances?.instances ?? []).find((item: any) => String(item?.id || "") === currentId) ?? null;
   if (live) {
     return cacheSelectedInstanceSnapshot(live);
   }
-  if (String(selectedInstanceSnapshot?.id || "").trim() === currentId) {
-    return selectedInstanceSnapshot;
+  if (String(uiState.selectedInstanceSnapshot?.id || "").trim() === currentId) {
+    return uiState.selectedInstanceSnapshot;
   }
   return null;
 }
@@ -4312,7 +3872,7 @@ function getInstanceById(instanceId: string | null | undefined) {
 }
 
 function getPreferredInstanceContext() {
-  return getSelectedInstance() || getInstanceById(lastLaunchedInstanceId);
+  return getSelectedInstance() || getInstanceById(uiState.lastLaunchedInstanceId);
 }
 
 function getPreferredInstanceId() {
@@ -4322,7 +3882,7 @@ function getPreferredInstanceId() {
 }
 
 function getLaunchContextInstance() {
-  return getInstanceById(lastLaunchedInstanceId) || getSelectedInstance();
+  return getInstanceById(uiState.lastLaunchedInstanceId) || getSelectedInstance();
 }
 
 function getLaunchContextInstanceId() {
@@ -4332,15 +3892,15 @@ function getLaunchContextInstanceId() {
 }
 
 function setLibrarySurface(nextSurface: LibrarySurface) {
-  librarySurface = nextSurface;
-  if (activeView === "library") {
+  uiState.librarySurface = nextSurface;
+  if (uiState.activeView === "library") {
     switchContentView(getLibrarySurfaceView());
   }
   updateLibraryTopbarToolsVisibility();
 }
 
 function setInstanceTab(nextTab: InstancePageTab) {
-  selectedInstanceTab = nextTab;
+  uiState.selectedInstanceTab = nextTab;
   instanceTabContent.classList.toggle("active", nextTab === "content");
   instanceTabWorlds.classList.toggle("active", nextTab === "worlds");
   instanceTabLogs.classList.toggle("active", nextTab === "logs");
@@ -4352,23 +3912,23 @@ function setInstanceTab(nextTab: InstancePageTab) {
 }
 
 function setInstanceContentFilter(nextFilter: InstanceContentFilter) {
-  instanceContentFilter = normalizeInstanceContentFilterForInstance(getSelectedInstance(), nextFilter);
-  instanceFilterAll.classList.toggle("active", instanceContentFilter === "all");
-  instanceFilterMods.classList.toggle("active", instanceContentFilter === "mods");
-  instanceFilterResourcepacks.classList.toggle("active", instanceContentFilter === "resourcepacks");
-  instanceFilterShaderpacks.classList.toggle("active", instanceContentFilter === "shaderpacks");
-  instanceFilterUpdates.classList.toggle("active", instanceContentFilter === "updates");
+  uiState.instanceContentFilter = normalizeInstanceContentFilterForInstance(getSelectedInstance(), nextFilter);
+  instanceFilterAll.classList.toggle("active", uiState.instanceContentFilter === "all");
+  instanceFilterMods.classList.toggle("active", uiState.instanceContentFilter === "mods");
+  instanceFilterResourcepacks.classList.toggle("active", uiState.instanceContentFilter === "resourcepacks");
+  instanceFilterShaderpacks.classList.toggle("active", uiState.instanceContentFilter === "shaderpacks");
+  instanceFilterUpdates.classList.toggle("active", uiState.instanceContentFilter === "updates");
 }
 
 function setInstanceWorldsFilter(nextFilter: InstanceWorldsFilter) {
-  instanceWorldsFilter = nextFilter;
+  uiState.instanceWorldsFilter = nextFilter;
   instanceWorldsFilterAll.classList.toggle("active", nextFilter === "all");
   instanceWorldsFilterSingle.classList.toggle("active", nextFilter === "singleplayer");
   instanceWorldsFilterServers.classList.toggle("active", nextFilter === "servers");
 }
 
 function setLogFilterMode(nextFilter: LogFilterMode) {
-  logFilterMode = nextFilter;
+  uiState.logFilterMode = nextFilter;
   instanceLogLevelAll.classList.toggle("active", nextFilter === "all");
   instanceLogLevelInfo.classList.toggle("active", nextFilter === "info");
   instanceLogLevelWarn.classList.toggle("active", nextFilter === "warn");
@@ -4377,33 +3937,33 @@ function setLogFilterMode(nextFilter: LogFilterMode) {
 }
 
 function setDiscoverKind(nextKind: DiscoverKind) {
-  discoverKind = normalizeDiscoverKindForInstance(getSelectedInstance(), nextKind);
-  discoverKindMods.classList.toggle("active", discoverKind === "mods");
-  discoverKindResourcepacks.classList.toggle("active", discoverKind === "resourcepacks");
-  discoverKindShaderpacks.classList.toggle("active", discoverKind === "shaderpacks");
-  const categories = DISCOVER_CATEGORY_SETS[discoverKind] || DISCOVER_MOD_CATEGORIES;
-  if (!categories.some((category) => category.id === discoverCategory)) {
-    discoverCategory = "all";
+  uiState.discoverKind = normalizeDiscoverKindForInstance(getSelectedInstance(), nextKind);
+  discoverKindMods.classList.toggle("active", uiState.discoverKind === "mods");
+  discoverKindResourcepacks.classList.toggle("active", uiState.discoverKind === "resourcepacks");
+  discoverKindShaderpacks.classList.toggle("active", uiState.discoverKind === "shaderpacks");
+  const categories = DISCOVER_CATEGORY_SETS[uiState.discoverKind] || DISCOVER_MOD_CATEGORIES;
+  if (!categories.some((category) => category.id === uiState.discoverCategory)) {
+    uiState.discoverCategory = "all";
   }
   renderDiscoverCategories();
 }
 
 function setDiscoverCategory(nextCategory: string) {
-  discoverCategory = nextCategory;
+  uiState.discoverCategory = nextCategory;
   renderDiscoverCategories();
 }
 
 function renderDiscoverCategories() {
   discoverCategoryList.innerHTML = "";
-  const categories = DISCOVER_CATEGORY_SETS[discoverKind] || DISCOVER_MOD_CATEGORIES;
+  const categories = DISCOVER_CATEGORY_SETS[uiState.discoverKind] || DISCOVER_MOD_CATEGORIES;
   for (const category of categories) {
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.className = `discoverCategoryBtn${discoverCategory === category.id ? " active" : ""}`;
+    btn.className = `discoverCategoryBtn${uiState.discoverCategory === category.id ? " active" : ""}`;
     btn.textContent = category.label;
     btn.onclick = () => {
-      discoverCategory = category.id;
-      saveUiPreferences({ discoverCategory });
+      uiState.discoverCategory = category.id;
+      saveUiPreferences({ discoverCategory: uiState.discoverCategory });
       resetDiscoverPaging();
       renderDiscoverCategories();
       void renderDiscoverPage();
@@ -4706,21 +4266,21 @@ function updaterStatusText(s: UpdaterUiState) {
 async function refreshPlayitState(silent = false) {
   try {
     const next = (await backend.playitGetState()) as PlayitUiState;
-    playitState = {
-      ...playitState,
+    uiState.playitState = {
+      ...uiState.playitState,
       ...next,
       activeTunnels: Array.isArray(next?.activeTunnels) ? next.activeTunnels : [],
       lastError: null
     };
   } catch (err: any) {
-    playitState = {
-      ...playitState,
+    uiState.playitState = {
+      ...uiState.playitState,
       linked: false,
       hasSecretKey: false,
       activeTunnels: [],
       lastError: String(err?.message ?? err ?? "Could not load Playit state.")
     };
-    if (!silent) appendLog(`[playit] ${playitState.lastError}`);
+    if (!silent) appendLog(`[playit] ${uiState.playitState.lastError}`);
   }
 }
 
@@ -4803,14 +4363,14 @@ async function removePlayitServerEntry(instanceId: string, tunnelId: string) {
 }
 
 function resetPlayitAutoTunnelState() {
-  playitAutoTunnelBusy = false;
-  playitAutoTunnelAttemptKey = "";
+  uiState.playitAutoTunnelBusy = false;
+  uiState.playitAutoTunnelAttemptKey = "";
 }
 
 function findPlayitTunnelById(tunnelId: string) {
   const safeTunnelId = String(tunnelId || "").trim();
   if (!safeTunnelId) return null;
-  return playitState.activeTunnels.find((tunnel) => String(tunnel?.id || "").trim() === safeTunnelId) ?? null;
+  return uiState.playitState.activeTunnels.find((tunnel) => String(tunnel?.id || "").trim() === safeTunnelId) ?? null;
 }
 
 function isPlayitLanWorldClosedLog(line: string) {
@@ -4865,7 +4425,7 @@ async function finalizePlayitTunnelReady(
 }
 
 function findPlayitTunnelByLocalPort(localPort: number) {
-  return playitState.activeTunnels.find((tunnel) => Number(tunnel?.localPort || 0) === Number(localPort)) ?? null;
+  return uiState.playitState.activeTunnels.find((tunnel) => Number(tunnel?.localPort || 0) === Number(localPort)) ?? null;
 }
 
 function parsePlayitLanPortFromLog(line: string) {
@@ -4883,7 +4443,7 @@ async function createPlayitMinecraftLanTunnel(localPort: number, reason: "manual
   const launchContextInstance = getLaunchContextInstance();
   const activeInstanceId = String(launchContextInstance?.id || "").trim() || null;
   const tunnelName =
-    String(playitTunnelNameDraft || "").trim() ||
+    String(uiState.playitTunnelNameDraft || "").trim() ||
     `${String(launchContextInstance?.name || "Minecraft").trim() || "Minecraft"} LAN`;
   const created = await backend.playitCreateTunnel({
     name: tunnelName,
@@ -4896,7 +4456,7 @@ async function createPlayitMinecraftLanTunnel(localPort: number, reason: "manual
     enabled: true
   });
   if (reason === "manual") {
-    playitTunnelNameDraft = "";
+    uiState.playitTunnelNameDraft = "";
   }
   await refreshPlayitState(true);
   const createdTunnel = created?.created ?? findPlayitTunnelByLocalPort(localPort);
@@ -4911,8 +4471,8 @@ async function createPlayitMinecraftLanTunnel(localPort: number, reason: "manual
 
 async function disablePlayitAutoTunnelForInstance(instanceId: string, reason: string) {
   const safeInstanceId = String(instanceId || "").trim();
-  if (!safeInstanceId || !playitState.linked) return false;
-  if (playitAutoTunnelDisableBusy) return false;
+  if (!safeInstanceId || !uiState.playitState.linked) return false;
+  if (uiState.playitAutoTunnelDisableBusy) return false;
   const serverEntry = await resolveInstanceAutoLanServerEntry(safeInstanceId);
   const tunnelId = String(serverEntry?.playitTunnelId || "").trim();
   if (!tunnelId) return false;
@@ -4932,7 +4492,7 @@ async function disablePlayitAutoTunnelForInstance(instanceId: string, reason: st
     return false;
   }
 
-  playitAutoTunnelDisableBusy = true;
+  uiState.playitAutoTunnelDisableBusy = true;
   try {
     appendLog(`[playit] Disabling auto-LAN tunnel for instance ${safeInstanceId} (${reason}).`);
     await backend.playitUpdateTunnel({
@@ -4960,7 +4520,7 @@ async function disablePlayitAutoTunnelForInstance(instanceId: string, reason: st
     }
     return true;
   } finally {
-    playitAutoTunnelDisableBusy = false;
+    uiState.playitAutoTunnelDisableBusy = false;
   }
 }
 
@@ -4968,25 +4528,25 @@ async function handleDetectedLanPort(localPort: number) {
   const safePort = Number(localPort || 0);
   if (!Number.isFinite(safePort) || safePort <= 0) return;
   const activeInstanceId = String(getLaunchContextInstanceId() || "").trim();
-  if (!activeInstanceId || !playitState.linked || !playitState.autoTunnelEnabled) return;
+  if (!activeInstanceId || !uiState.playitState.linked || !uiState.playitState.autoTunnelEnabled) return;
 
   const attemptKey = `${activeInstanceId}:${safePort}`;
-  if (playitAutoTunnelBusy || playitAutoTunnelAttemptKey === attemptKey) return;
+  if (uiState.playitAutoTunnelBusy || uiState.playitAutoTunnelAttemptKey === attemptKey) return;
 
   const autoLanEntry = await resolveInstanceAutoLanServerEntry(activeInstanceId);
   const autoLanTunnelId = String(autoLanEntry?.playitTunnelId || "").trim();
   const autoLanTunnel = autoLanTunnelId ? findPlayitTunnelById(autoLanTunnelId) : null;
 
   if (autoLanTunnelId) {
-    playitAutoTunnelAttemptKey = attemptKey;
+    uiState.playitAutoTunnelAttemptKey = attemptKey;
     if (autoLanTunnel && Number(autoLanTunnel.localPort || 0) === safePort && autoLanTunnel.active) {
       await finalizePlayitTunnelReady(autoLanTunnel, activeInstanceId, "Existing Playit tunnel", { alert: false });
       return;
     }
   }
 
-  playitAutoTunnelBusy = true;
-  playitAutoTunnelAttemptKey = attemptKey;
+  uiState.playitAutoTunnelBusy = true;
+  uiState.playitAutoTunnelAttemptKey = attemptKey;
   try {
     if (autoLanTunnelId) {
       appendLog(`[playit] Detected LAN world on port ${safePort}. Reusing Playit tunnel ${autoLanTunnelId}...`);
@@ -5034,13 +4594,13 @@ async function handleDetectedLanPort(localPort: number) {
       { autoLan: true, setPreferred: true }
     );
   } catch (err: any) {
-    playitAutoTunnelAttemptKey = "";
+    uiState.playitAutoTunnelAttemptKey = "";
     const message = String(err?.message ?? err ?? "Could not create Playit tunnel for LAN world.");
     appendLog(`[playit] Auto-LAN tunnel failed: ${message}`);
     setStatus(message);
     await showLauncherAlert(message, "Playit auto-LAN failed");
   } finally {
-    playitAutoTunnelBusy = false;
+    uiState.playitAutoTunnelBusy = false;
   }
 }
 
@@ -5065,7 +4625,7 @@ function cloudSyncStatusText(state: CloudSyncUiState) {
 
 function findCloudSyncedWorld(instanceId: string, worldId: string): CloudWorldSyncItemUi | null {
   return (
-    cloudWorldSyncState.items.find(
+    uiState.cloudWorldSyncState.items.find(
       (item) => String(item.instanceId || "") === String(instanceId || "") && String(item.worldId || "") === String(worldId || "")
     ) || null
   );
@@ -5088,8 +4648,8 @@ function isWorldFullySyncedToCloud(world: any, cloudItem: CloudWorldSyncItemUi |
 
 async function refreshCloudWorldSyncState() {
   if (!state.launcherAccount?.activeAccountId) {
-    cloudWorldSyncState = {
-      ...cloudWorldSyncState,
+    uiState.cloudWorldSyncState = {
+      ...uiState.cloudWorldSyncState,
       loading: false,
       error: null,
       items: [],
@@ -5110,20 +4670,20 @@ async function refreshCloudWorldSyncState() {
     invalidateHomeData();
     return;
   }
-  cloudWorldSyncState.loading = true;
+  uiState.cloudWorldSyncState.loading = true;
   try {
     const next = await backend.cloudWorldSyncGetState();
-    cloudWorldSyncState = {
+    uiState.cloudWorldSyncState = {
       configured: next?.configured !== false,
       loading: false,
       error: null,
-      summary: next?.summary || cloudWorldSyncState.summary,
+      summary: next?.summary || uiState.cloudWorldSyncState.summary,
       items: Array.isArray(next?.items) ? next.items : []
     };
     invalidateHomeData();
   } catch (err: any) {
-    cloudWorldSyncState = {
-      ...cloudWorldSyncState,
+    uiState.cloudWorldSyncState = {
+      ...uiState.cloudWorldSyncState,
       loading: false,
       error: String(err?.message ?? err ?? "Could not load world sync usage.")
     };
@@ -5153,8 +4713,8 @@ async function runCloudSync(manual: boolean, forcedPolicy?: "prefer-local" | "pr
     resolveConflict: !!forcedPolicy
   });
 
-  cloudSyncState = {
-    lastSyncedAt: result.lastSyncedAt ?? cloudSyncState.lastSyncedAt,
+  uiState.cloudSyncState = {
+    lastSyncedAt: result.lastSyncedAt ?? uiState.cloudSyncState.lastSyncedAt,
     lastStatus:
       result.status === "pushed" || result.status === "pulled" || result.status === "up-to-date"
         ? result.status
@@ -5162,7 +4722,7 @@ async function runCloudSync(manual: boolean, forcedPolicy?: "prefer-local" | "pr
           ? "conflict"
           : "error",
     lastError: result.status === "error" ? result.message : result.status === "conflict" ? result.message : null,
-    lastRemoteRevision: result.lastRemoteRevision ?? cloudSyncState.lastRemoteRevision
+    lastRemoteRevision: result.lastRemoteRevision ?? uiState.cloudSyncState.lastRemoteRevision
   };
 
   if (result.status === "pulled" && result.settingsPatch) {
@@ -5198,8 +4758,8 @@ async function runCloudSync(manual: boolean, forcedPolicy?: "prefer-local" | "pr
   }
 
   if (manual) {
-    const stamp = cloudSyncState.lastSyncedAt
-      ? new Date(cloudSyncState.lastSyncedAt).toLocaleString()
+    const stamp = uiState.cloudSyncState.lastSyncedAt
+      ? new Date(uiState.cloudSyncState.lastSyncedAt).toLocaleString()
       : "never";
     await showLauncherAlert(`Cloud sync: ${result.message}\nLast sync: ${stamp}`);
   }
@@ -5223,7 +4783,7 @@ async function syncWorldToCloud(inst: any, world: any, options?: { silent?: bool
   const syncKey = cloudWorldSyncKey(instanceId, worldId);
   worldSyncInFlight.add(syncKey);
   try {
-    if (selectedInstanceId === instanceId && selectedInstanceTab === "worlds") {
+    if (uiState.selectedInstanceId === instanceId && uiState.selectedInstanceTab === "worlds") {
       await renderInstanceWorldsPage(inst);
     }
     let result: any;
@@ -5239,10 +4799,10 @@ async function syncWorldToCloud(inst: any, world: any, options?: { silent?: bool
       await showLauncherAlert(`Could not sync "${String(world?.name || worldId)}": ${worldSyncErrorText(err)}`);
       return;
     }
-    cloudWorldSyncState.summary = result.summary;
+    uiState.cloudWorldSyncState.summary = result.summary;
     await refreshCloudWorldSyncState();
     await renderSettingsPanels();
-    if (selectedInstanceId === instanceId && selectedInstanceTab === "worlds") {
+    if (uiState.selectedInstanceId === instanceId && uiState.selectedInstanceTab === "worlds") {
       await renderInstanceWorldsPage(inst);
     }
     if (!options?.silent) {
@@ -5250,25 +4810,25 @@ async function syncWorldToCloud(inst: any, world: any, options?: { silent?: bool
     }
   } finally {
     worldSyncInFlight.delete(syncKey);
-    if (selectedInstanceId === instanceId && selectedInstanceTab === "worlds") {
+    if (uiState.selectedInstanceId === instanceId && uiState.selectedInstanceTab === "worlds") {
       await renderInstanceWorldsPage(inst);
     }
   }
 }
 
 async function autoSyncPickedWorldsIfNeeded() {
-  if (cloudWorldAutoSyncInFlight) return;
+  if (uiState.cloudWorldAutoSyncInFlight) return;
   if (!getSettings().cloudSyncEnabled || !getSettings().cloudSyncAuto) return;
   if (!state.launcherAccount?.activeAccountId) return;
-  if (!cloudWorldSyncState.configured) return;
-  if (cloudWorldSyncState.summary.uploadsBlocked) return;
-  if (!cloudWorldSyncState.items.length) return;
+  if (!uiState.cloudWorldSyncState.configured) return;
+  if (uiState.cloudWorldSyncState.summary.uploadsBlocked) return;
+  if (!uiState.cloudWorldSyncState.items.length) return;
 
-  cloudWorldAutoSyncInFlight = true;
+  uiState.cloudWorldAutoSyncInFlight = true;
   try {
     await refreshCloudWorldSyncState();
     const byInstance = new Map<string, CloudWorldSyncItemUi[]>();
-    for (const item of cloudWorldSyncState.items) {
+    for (const item of uiState.cloudWorldSyncState.items) {
       const instanceId = String(item.instanceId || "").trim();
       if (!instanceId) continue;
       const list = byInstance.get(instanceId) || [];
@@ -5312,7 +4872,7 @@ async function autoSyncPickedWorldsIfNeeded() {
       }
     }
   } finally {
-    cloudWorldAutoSyncInFlight = false;
+    uiState.cloudWorldAutoSyncInFlight = false;
   }
 }
 
@@ -5326,28 +4886,28 @@ async function removeCloudSyncedWorld(item: CloudWorldSyncItemUi, inst?: any) {
   const syncKey = cloudWorldSyncKey(instanceId, worldId);
   worldSyncRemovalInFlight.add(syncKey);
   try {
-    if (inst && selectedInstanceId === String(inst?.id || "") && selectedInstanceTab === "worlds") {
+    if (inst && uiState.selectedInstanceId === String(inst?.id || "") && uiState.selectedInstanceTab === "worlds") {
       await renderInstanceWorldsPage(inst);
     }
     invalidateHomeData();
-    if (activeView === "home") await renderHomeView(true);
+    if (uiState.activeView === "home") await renderHomeView(true);
     const result = await backend.cloudWorldSyncRemoveWorld(String(item.id || ""));
-    cloudWorldSyncState.summary = result.summary;
+    uiState.cloudWorldSyncState.summary = result.summary;
     await refreshCloudWorldSyncState();
     await renderSettingsPanels();
     invalidateHomeData();
-    if (activeView === "home") await renderHomeView(true);
-    if (inst && selectedInstanceId === String(inst?.id || "") && selectedInstanceTab === "worlds") {
+    if (uiState.activeView === "home") await renderHomeView(true);
+    if (inst && uiState.selectedInstanceId === String(inst?.id || "") && uiState.selectedInstanceTab === "worlds") {
       await renderInstanceWorldsPage(inst);
     }
     await showLauncherAlert(result.message);
   } finally {
     worldSyncRemovalInFlight.delete(syncKey);
-    if (inst && selectedInstanceId === String(inst?.id || "") && selectedInstanceTab === "worlds") {
+    if (inst && uiState.selectedInstanceId === String(inst?.id || "") && uiState.selectedInstanceTab === "worlds") {
       await renderInstanceWorldsPage(inst);
     }
     invalidateHomeData();
-    if (activeView === "home") void renderHomeView(true);
+    if (uiState.activeView === "home") void renderHomeView(true);
   }
 }
 
@@ -5356,7 +4916,7 @@ async function removeCloudSyncedWorld(item: CloudWorldSyncItemUi, inst?: any) {
 // made the cloud copy for every device (reversible: the replaced copy becomes a version).
 async function showWorldVersionsDialog(item: CloudWorldSyncItemUi, inst: any) {
   const worldLabel = item.worldName || item.worldId || "World";
-  const perWorld = Number(cloudWorldSyncState.summary.previousVersionsPerWorld || 0);
+  const perWorld = Number(uiState.cloudWorldSyncState.summary.previousVersionsPerWorld || 0);
   if (perWorld <= 0) {
     const upgrade = await showLauncherConfirm(
       `Version history is a Premium feature.\n\nPremium keeps the last 4 cloud uploads of each synced world, so you can roll back a bad sync.`
@@ -5427,7 +4987,7 @@ async function showWorldVersionsDialog(item: CloudWorldSyncItemUi, inst: any) {
             instanceId: String(inst?.id || item.instanceId || ""),
             worldId: String(item.worldId || "")
           });
-          if (selectedInstanceId === String(inst?.id || "") && selectedInstanceTab === "worlds") {
+          if (uiState.selectedInstanceId === String(inst?.id || "") && uiState.selectedInstanceTab === "worlds") {
             await renderInstanceWorldsPage(inst);
           }
           await showLauncherAlert(
@@ -5454,9 +5014,9 @@ async function showWorldVersionsDialog(item: CloudWorldSyncItemUi, inst: any) {
         close();
         try {
           const result = await backend.cloudWorldSyncRestoreVersion(String(item.id || ""), version.id);
-          cloudWorldSyncState.summary = result.summary;
+          uiState.cloudWorldSyncState.summary = result.summary;
           await refreshCloudWorldSyncState();
-          if (selectedInstanceId === String(inst?.id || "") && selectedInstanceTab === "worlds") {
+          if (uiState.selectedInstanceId === String(inst?.id || "") && uiState.selectedInstanceTab === "worlds") {
             await renderInstanceWorldsPage(inst);
           }
           await showLauncherAlert(result.message);
@@ -5515,7 +5075,7 @@ async function downloadCloudSyncedWorld(item: CloudWorldSyncItemUi, inst: any, o
     await showLauncherAlert(`Could not download "${worldLabel}": ${message}`);
     return;
   }
-  if (selectedInstanceId === String(inst?.id || "") && selectedInstanceTab === "worlds") {
+  if (uiState.selectedInstanceId === String(inst?.id || "") && uiState.selectedInstanceTab === "worlds") {
     await renderInstanceWorldsPage(inst);
   }
   const backupPath = String(result?.backupPath || "").trim();
@@ -5528,14 +5088,14 @@ async function downloadCloudSyncedWorld(item: CloudWorldSyncItemUi, inst: any, o
 
 // Ensure cloud sync timer.
 function ensureCloudSyncTimer() {
-  if (cloudSyncIntervalId != null) {
-    window.clearInterval(cloudSyncIntervalId);
-    cloudSyncIntervalId = null;
+  if (uiState.cloudSyncIntervalId != null) {
+    window.clearInterval(uiState.cloudSyncIntervalId);
+    uiState.cloudSyncIntervalId = null;
   }
   const s = getSettings();
   if (!s.cloudSyncEnabled || !s.cloudSyncAuto) return;
   // Periodic background sync (5 min cadence) keeps settings/instances fresh across devices.
-  cloudSyncIntervalId = window.setInterval(() => {
+  uiState.cloudSyncIntervalId = window.setInterval(() => {
     void guarded(async () => {
       await runCloudSync(false);
       await autoSyncPickedWorldsIfNeeded();
@@ -5546,20 +5106,20 @@ function ensureCloudSyncTimer() {
 
 // Ensure running status poll.
 function ensureRunningStatusPoll() {
-  if (runningStatusPollId != null) return;
+  if (uiState.runningStatusPollId != null) return;
   // Lightweight running-state refresh used by topbar pill + play/stop affordances.
-  runningStatusPollId = window.setInterval(() => {
+  uiState.runningStatusPollId = window.setInterval(() => {
     void guarded(async () => {
       const allInstances = state.instances?.instances ?? [];
       if (!allInstances.length) {
-        lastRunningSignature = "";
+        uiState.lastRunningSignature = "";
         updateTopbarRunningPill(0);
         return;
       }
       const runningSnapshot = await getRunningSnapshot(allInstances);
       updateTopbarRunningPill(runningSnapshot.count);
-      const stoppedSinceLastPoll = [...previouslyRunningInstanceIds].some((id) => !runningSnapshot.byId.get(id));
-      previouslyRunningInstanceIds = new Set(
+      const stoppedSinceLastPoll = [...uiState.previouslyRunningInstanceIds].some((id) => !runningSnapshot.byId.get(id));
+      uiState.previouslyRunningInstanceIds = new Set(
         [...runningSnapshot.byId.entries()].filter(([, running]) => running).map(([id]) => id)
       );
       if (stoppedSinceLastPoll) {
@@ -5567,14 +5127,14 @@ function ensureRunningStatusPoll() {
         try {
           state.instances = await backend.instancesList();
           invalidateHomeData();
-          if (activeView === "library") await renderInstances();
+          if (uiState.activeView === "library") await renderInstances();
         } catch {
           // Keep the old list; the next full refresh will pick it up.
         }
       }
       const nextSignature = buildRunningSignature(allInstances, runningSnapshot);
-      if (nextSignature !== lastRunningSignature) {
-        lastRunningSignature = nextSignature;
+      if (nextSignature !== uiState.lastRunningSignature) {
+        uiState.lastRunningSignature = nextSignature;
         refreshVisibleLaunchAffordances();
       }
     });
@@ -5582,7 +5142,7 @@ function ensureRunningStatusPoll() {
 }
 
 const PRESET_AVAILABILITY_CACHE = new Map<string, boolean>();
-let presetAvailabilityRequestToken = 0;
+uiState.presetAvailabilityRequestToken = 0;
 
 function getPresetAvailabilityCacheKey(projectId: string, loader: LoaderKind, mcVersion: string) {
   return `${projectId}|${loader}|${mcVersion}`;
@@ -5667,7 +5227,7 @@ async function refreshPresetDropdownAvailability(
   loader: LoaderKind = "fabric",
   mcVersion = ""
 ) {
-  const token = ++presetAvailabilityRequestToken;
+  const token = ++uiState.presetAvailabilityRequestToken;
   const availability: Partial<Record<Exclude<InstancePresetId, "none">, boolean | null>> = {};
   for (const id of Object.keys(PRESET_MODRINTH_PACK_PROJECTS) as Array<Exclude<InstancePresetId, "none">>) {
     availability[id] = null;
@@ -5698,7 +5258,7 @@ async function refreshPresetDropdownAvailability(
     })
   );
 
-  if (token !== presetAvailabilityRequestToken) return;
+  if (token !== uiState.presetAvailabilityRequestToken) return;
   for (const [id, ok] of checks) availability[id] = ok;
   fillInstancePresetDropdown(selectedId, loader, mcVersion, availability);
 }
@@ -5744,7 +5304,7 @@ async function applyInstancePreset(instanceId: string, mcVersion: string, loader
       appendLog(
         `[preset] Applied "${preset.name}" from Modrinth project "${presetModrinthPackProject}" (${applied.version?.versionNumber ?? "latest"}).`
       );
-      await refreshEditedInstanceWorkspace(activeModalTab);
+      await refreshEditedInstanceWorkspace(uiState.activeModalTab);
       return;
     } finally {
       setStatus("");
@@ -5892,7 +5452,7 @@ async function applyInstancePreset(instanceId: string, mcVersion: string, loader
 
 // Optimize active modal instance.
 async function optimizeActiveModalInstance() {
-  const id = editInstanceId;
+  const id = uiState.editInstanceId;
   if (!id) {
     alert("Select an instance first.");
     return;
@@ -5922,7 +5482,7 @@ async function optimizeActiveModalInstance() {
 
 // Restore active modal optimization.
 async function restoreActiveModalOptimization() {
-  const id = editInstanceId;
+  const id = uiState.editInstanceId;
   if (!id) {
     alert("Select an instance first.");
     return;
@@ -6334,7 +5894,7 @@ function renderSettingsPanels() {
     v.className = "muted";
     v.style.fontSize = "13px";
     v.style.marginBottom = "10px";
-    v.textContent = `Current version: v${updaterState.currentVersion}`;
+    v.textContent = `Current version: v${uiState.updaterState.currentVersion}`;
     settingsPanelInstall.appendChild(v);
 
     const status = document.createElement("div");
@@ -6342,15 +5902,15 @@ function renderSettingsPanels() {
     status.style.fontSize = "13px";
     status.style.marginBottom = "12px";
     status.style.whiteSpace = "pre-line";
-    status.textContent = `${updaterStatusText(updaterState)}\n${cloudSyncStatusText(cloudSyncState)}`;
+    status.textContent = `${updaterStatusText(uiState.updaterState)}\n${cloudSyncStatusText(uiState.cloudSyncState)}`;
     settingsPanelInstall.appendChild(status);
 
     const syncMeta = document.createElement("div");
     syncMeta.className = "muted";
     syncMeta.style.fontSize = "12px";
     syncMeta.style.marginBottom = "10px";
-    const lastSyncText = cloudSyncState.lastSyncedAt
-      ? new Date(cloudSyncState.lastSyncedAt).toLocaleString()
+    const lastSyncText = uiState.cloudSyncState.lastSyncedAt
+      ? new Date(uiState.cloudSyncState.lastSyncedAt).toLocaleString()
       : "never";
     syncMeta.textContent = `Last synced: ${lastSyncText}`;
     settingsPanelInstall.appendChild(syncMeta);
@@ -6380,22 +5940,22 @@ function renderSettingsPanels() {
     const worldSyncPlan = document.createElement("div");
     worldSyncPlan.className = "muted";
     worldSyncPlan.style.fontSize = "12px";
-    worldSyncPlan.textContent = `Plan: ${cloudWorldSyncState.summary.planLabel}`;
+    worldSyncPlan.textContent = `Plan: ${uiState.cloudWorldSyncState.summary.planLabel}`;
     worldSyncHeader.append(worldSyncTitle, worldSyncPlan);
     worldSyncCard.appendChild(worldSyncHeader);
 
     const worldSyncCopy = document.createElement("div");
     worldSyncCopy.className = "setHelp";
-    worldSyncCopy.textContent = `${cloudWorldSyncState.summary.upsellCopy} Pick a world manually from the Worlds tab, then Fishbattery will keep that picked world updated in the cloud every 5 minutes when changes are detected.`;
+    worldSyncCopy.textContent = `${uiState.cloudWorldSyncState.summary.upsellCopy} Pick a world manually from the Worlds tab, then Fishbattery will keep that picked world updated in the cloud every 5 minutes when changes are detected.`;
     worldSyncCard.appendChild(worldSyncCopy);
 
-    if (cloudWorldSyncState.error) {
+    if (uiState.cloudWorldSyncState.error) {
       const error = document.createElement("div");
       error.className = "setHelp";
       error.style.color = "#ffb4b4";
-      error.textContent = cloudWorldSyncState.error;
+      error.textContent = uiState.cloudWorldSyncState.error;
       worldSyncCard.appendChild(error);
-    } else if (!cloudWorldSyncState.configured) {
+    } else if (!uiState.cloudWorldSyncState.configured) {
       const unavailable = document.createElement("div");
       unavailable.className = "setHelp";
       unavailable.textContent = "World sync storage is not configured right now.";
@@ -6404,12 +5964,12 @@ function renderSettingsPanels() {
       const worldsLabel = document.createElement("div");
       worldsLabel.className = "muted";
       worldsLabel.style.fontSize = "12px";
-      worldsLabel.textContent = `Worlds used: ${cloudWorldSyncState.summary.syncedWorldCountUsed} / ${cloudWorldSyncState.summary.syncedWorldCountLimit}`;
+      worldsLabel.textContent = `Worlds used: ${uiState.cloudWorldSyncState.summary.syncedWorldCountUsed} / ${uiState.cloudWorldSyncState.summary.syncedWorldCountLimit}`;
       worldSyncCard.appendChild(worldsLabel);
       worldSyncCard.appendChild(
         createUsageBar(
-          cloudWorldSyncState.summary.syncedWorldCountUsed,
-          cloudWorldSyncState.summary.syncedWorldCountLimit,
+          uiState.cloudWorldSyncState.summary.syncedWorldCountUsed,
+          uiState.cloudWorldSyncState.summary.syncedWorldCountLimit,
           "linear-gradient(90deg, #62c8ff, #2ccf89)"
         )
       );
@@ -6417,35 +5977,35 @@ function renderSettingsPanels() {
       const storageLabel = document.createElement("div");
       storageLabel.className = "muted";
       storageLabel.style.fontSize = "12px";
-      storageLabel.textContent = `Storage used: ${formatBytes(cloudWorldSyncState.summary.storageUsedBytes)} / ${formatBytes(cloudWorldSyncState.summary.storageLimitBytes)}`;
+      storageLabel.textContent = `Storage used: ${formatBytes(uiState.cloudWorldSyncState.summary.storageUsedBytes)} / ${formatBytes(uiState.cloudWorldSyncState.summary.storageLimitBytes)}`;
       worldSyncCard.appendChild(storageLabel);
       worldSyncCard.appendChild(
         createUsageBar(
-          cloudWorldSyncState.summary.storageUsedBytes,
-          cloudWorldSyncState.summary.storageLimitBytes,
+          uiState.cloudWorldSyncState.summary.storageUsedBytes,
+          uiState.cloudWorldSyncState.summary.storageLimitBytes,
           "linear-gradient(90deg, #ffcf5a, #ff8b5e)"
         )
       );
 
       const perWorldLabel = document.createElement("div");
       perWorldLabel.className = "setHelp";
-      perWorldLabel.textContent = `Per-world limit: ${formatBytes(cloudWorldSyncState.summary.perWorldSizeLimitBytes)}.`;
+      perWorldLabel.textContent = `Per-world limit: ${formatBytes(uiState.cloudWorldSyncState.summary.perWorldSizeLimitBytes)}.`;
       worldSyncCard.appendChild(perWorldLabel);
 
-      if (cloudWorldSyncState.summary.uploadsBlocked) {
+      if (uiState.cloudWorldSyncState.summary.uploadsBlocked) {
         const blocked = document.createElement("div");
         blocked.className = "setHelp";
         blocked.style.color = "#ffd49c";
         blocked.textContent =
-          cloudWorldSyncState.summary.uploadsBlockedReason ||
+          uiState.cloudWorldSyncState.summary.uploadsBlockedReason ||
           "Cloud world uploads are blocked until your usage is back within plan limits.";
         worldSyncCard.appendChild(blocked);
       }
 
       if (
-        cloudWorldSyncState.summary.currentPlan === "free" &&
-        (cloudWorldSyncState.summary.uploadsBlocked ||
-          cloudWorldSyncState.summary.syncedWorldCountUsed >= cloudWorldSyncState.summary.syncedWorldCountLimit)
+        uiState.cloudWorldSyncState.summary.currentPlan === "free" &&
+        (uiState.cloudWorldSyncState.summary.uploadsBlocked ||
+          uiState.cloudWorldSyncState.summary.syncedWorldCountUsed >= uiState.cloudWorldSyncState.summary.syncedWorldCountLimit)
       ) {
         const upgradeHint = document.createElement("div");
         upgradeHint.className = "setHelp";
@@ -6465,7 +6025,7 @@ function renderSettingsPanels() {
     btnCheck.id = "settingsInstallCheckUpdatesBtn";
     btnCheck.className = "btn";
     btnCheck.textContent = "Check for updates";
-    btnCheck.disabled = updaterState.status === "checking" || updaterState.status === "downloading";
+    btnCheck.disabled = uiState.updaterState.status === "checking" || uiState.updaterState.status === "downloading";
     btnCheck.onclick = () =>
       guarded(async () => {
         await backend.updaterSetChannel(s.updateChannel);
@@ -6476,15 +6036,15 @@ function renderSettingsPanels() {
     btnDownload.id = "settingsInstallDownloadUpdateBtn";
     btnDownload.className = "btn";
     btnDownload.textContent =
-      updaterState.status === "downloading" ? "Downloading..." : "Download update";
-    btnDownload.disabled = updaterState.status !== "update-available";
+      uiState.updaterState.status === "downloading" ? "Downloading..." : "Download update";
+    btnDownload.disabled = uiState.updaterState.status !== "update-available";
     btnDownload.onclick = () =>
       guarded(async () => {
-        updaterBusyIntent = "download";
+        uiState.updaterBusyIntent = "download";
         setGlobalActionBusy(
           true,
           "Downloading update",
-          `Preparing update v${updaterState.latestVersion ?? "unknown"}...`
+          `Preparing update v${uiState.updaterState.latestVersion ?? "unknown"}...`
         );
         await backend.updaterDownload();
       });
@@ -6493,13 +6053,13 @@ function renderSettingsPanels() {
     btnInstall.id = "settingsInstallRestartBtn";
     btnInstall.className = "btn btnPrimary";
     btnInstall.textContent = "Restart and install";
-    btnInstall.disabled = updaterState.status !== "downloaded";
+    btnInstall.disabled = uiState.updaterState.status !== "downloaded";
     btnInstall.onclick = () => {
-      updaterBusyIntent = "install";
+      uiState.updaterBusyIntent = "install";
       setGlobalActionBusy(
         true,
         "Installing update",
-        `Restarting to install v${updaterState.latestVersion ?? "unknown"}...`
+        `Restarting to install v${uiState.updaterState.latestVersion ?? "unknown"}...`
       );
       void backend.updaterInstall();
     };
@@ -6534,12 +6094,12 @@ function renderSettingsPanels() {
 
     const preSub = document.createElement("div");
     preSub.className = "setHelp";
-    preSub.textContent = preflightSummaryText(preflightState);
+    preSub.textContent = preflightSummaryText(uiState.preflightState);
 
     const preMeta = document.createElement("div");
     preMeta.className = "setHelp";
-    preMeta.textContent = preflightState?.ranAt
-      ? `Last run: ${new Date(preflightState.ranAt).toLocaleString()}`
+    preMeta.textContent = uiState.preflightState?.ranAt
+      ? `Last run: ${new Date(uiState.preflightState.ranAt).toLocaleString()}`
       : "Runs on first launch and can be executed on demand.";
 
     preLeft.appendChild(preTitle);
@@ -6556,8 +6116,8 @@ function renderSettingsPanels() {
     btnRunPreflight.textContent = "Run health check";
     btnRunPreflight.onclick = () =>
       guarded(async () => {
-        preflightState = await backend.preflightRun();
-        appendLog(`[preflight] ${preflightSummaryText(preflightState)}`);
+        uiState.preflightState = await backend.preflightRun();
+        appendLog(`[preflight] ${preflightSummaryText(uiState.preflightState)}`);
         renderSettingsPanels();
       });
 
@@ -6566,8 +6126,8 @@ function renderSettingsPanels() {
     preflightCard.appendChild(preActions);
     settingsPanelInstall.appendChild(preflightCard);
 
-    if (preflightState?.checks?.length) {
-      for (const c of preflightState.checks) {
+    if (uiState.preflightState?.checks?.length) {
+      for (const c of uiState.preflightState.checks) {
         if (c.severity === "ok") continue;
         const row = document.createElement("div");
         row.className = "setRow";
@@ -6795,7 +6355,7 @@ function renderSettingsPanels() {
   settingsPanelProfile.appendChild(loading);
 
   for (const [panelKey, panelEl] of Object.entries(panels) as Array<[SettingsTabId, HTMLElement]>) {
-    const isActive = panelKey === activeSettingsTab;
+    const isActive = panelKey === uiState.activeSettingsTab;
     panelEl.style.display = isActive ? "" : "none";
     panelEl.classList.toggle("setPanelActive", isActive);
   }
@@ -6804,7 +6364,7 @@ function renderSettingsPanels() {
 
 // Render profile settings panel.
 async function renderProfileSettingsPanel() {
-  const token = ++profileRenderToken;
+  const token = ++uiState.profileRenderToken;
   clearPanel(settingsPanelProfile);
   settingsPanelProfile.appendChild(makeH3("Profile Showcase"));
 
@@ -6815,7 +6375,7 @@ async function renderProfileSettingsPanel() {
 
   try {
     const [summary, visibility] = await Promise.all([backend.profileGetSummary(), backend.profileGetVisibility()]);
-    if (token !== profileRenderToken) return;
+    if (token !== uiState.profileRenderToken) return;
 
     clearPanel(settingsPanelProfile);
     settingsPanelProfile.appendChild(makeH3("Profile Showcase"));
@@ -7026,7 +6586,7 @@ async function renderProfileSettingsPanel() {
       }
     }
   } catch (err: any) {
-    if (token !== profileRenderToken) return;
+    if (token !== uiState.profileRenderToken) return;
     clearPanel(settingsPanelProfile);
     settingsPanelProfile.appendChild(makeH3("Profile Showcase"));
     const failed = document.createElement("div");
@@ -7059,7 +6619,7 @@ function setSettingsTab(tab: SettingsTabId) {
       profile: settingsPanelProfile
   };
 
-  activeSettingsTab = tab;
+  uiState.activeSettingsTab = tab;
   for (const k of Object.keys(btns)) btns[k].classList.toggle("active", k === tab);
   renderSettingsPanels();
   for (const k of Object.keys(panels)) {
@@ -7158,7 +6718,7 @@ function renderPlayitPanel() {
   const status = document.createElement("div");
   status.className = "muted";
   status.style.fontSize = "12px";
-  status.textContent = playitStatusText(playitState);
+  status.textContent = playitStatusText(uiState.playitState);
   statusCard.appendChild(status);
 
   if (!state.launcherAccount?.activeAccountId) {
@@ -7167,10 +6727,10 @@ function renderPlayitPanel() {
     hint.textContent =
       "Sign in to your Fishbattery account first. The launcher uses your signed-in session to exchange Playit setup codes safely.";
     statusCard.appendChild(hint);
-  } else if (playitState.linked && playitState.linkedAt) {
+  } else if (uiState.playitState.linked && uiState.playitState.linkedAt) {
     const linkedAt = document.createElement("div");
     linkedAt.className = "setHelp";
-    linkedAt.textContent = `Linked on ${new Date(playitState.linkedAt).toLocaleString()}.`;
+    linkedAt.textContent = `Linked on ${new Date(uiState.playitState.linkedAt).toLocaleString()}.`;
     statusCard.appendChild(linkedAt);
   }
 
@@ -7180,8 +6740,8 @@ function renderPlayitPanel() {
   );
   codeRow.row.style.flexDirection = "column";
   codeRow.row.style.alignItems = "stretch";
-  const codeInput = makeInput(playitSetupCodeDraft, "Paste Playit setup code", (v) => {
-    playitSetupCodeDraft = v;
+  const codeInput = makeInput(uiState.playitSetupCodeDraft, "Paste Playit setup code", (v) => {
+    uiState.playitSetupCodeDraft = v;
   });
   codeInput.autocomplete = "off";
   codeInput.spellcheck = false;
@@ -7194,16 +6754,16 @@ function renderPlayitPanel() {
 
   const btnExchange = document.createElement("button");
   btnExchange.className = "btn";
-  btnExchange.textContent = playitState.linked ? "Relink account" : "Exchange and link";
-  btnExchange.disabled = !state.launcherAccount?.activeAccountId || !playitSetupCodeDraft.trim();
+  btnExchange.textContent = uiState.playitState.linked ? "Relink account" : "Exchange and link";
+  btnExchange.disabled = !state.launcherAccount?.activeAccountId || !uiState.playitSetupCodeDraft.trim();
   btnExchange.onclick = () =>
     guarded(async () => {
       try {
         setStatus("Exchanging Playit setup code...");
-        const exchanged = await backend.playitExchangeSetupCode(playitSetupCodeDraft.trim());
+        const exchanged = await backend.playitExchangeSetupCode(uiState.playitSetupCodeDraft.trim());
         setStatus("Validating Playit secret...");
         await backend.playitLinkSecret(exchanged.secretKey);
-        playitSetupCodeDraft = "";
+        uiState.playitSetupCodeDraft = "";
         await refreshPlayitState();
         appendLog("[playit] Account linked through Fishbattery backend.");
         setStatus("Playit account linked. You can close the Playit setup page.");
@@ -7219,7 +6779,7 @@ function renderPlayitPanel() {
   const btnUnlink = document.createElement("button");
   btnUnlink.className = "btn";
   btnUnlink.textContent = "Unlink";
-  btnUnlink.disabled = !playitState.linked;
+  btnUnlink.disabled = !uiState.playitState.linked;
   btnUnlink.onclick = () =>
     guarded(async () => {
       await backend.playitUnlink();
@@ -7229,8 +6789,8 @@ function renderPlayitPanel() {
     });
 
   codeInput.oninput = () => {
-    playitSetupCodeDraft = codeInput.value;
-    btnExchange.disabled = !state.launcherAccount?.activeAccountId || !playitSetupCodeDraft.trim();
+    uiState.playitSetupCodeDraft = codeInput.value;
+    btnExchange.disabled = !state.launcherAccount?.activeAccountId || !uiState.playitSetupCodeDraft.trim();
   };
 
   codeActions.appendChild(btnExchange);
@@ -7240,7 +6800,7 @@ function renderPlayitPanel() {
   shell.appendChild(statusCard);
 
   const currentInstance = getPreferredInstanceContext();
-  const suggestedTunnelName = playitTunnelNameDraft.trim() || `${currentInstance?.name || "Minecraft"} LAN`;
+  const suggestedTunnelName = uiState.playitTunnelNameDraft.trim() || `${currentInstance?.name || "Minecraft"} LAN`;
 
   const tunnelCard = document.createElement("div");
   tunnelCard.className = "setRow";
@@ -7264,10 +6824,10 @@ function renderPlayitPanel() {
     "Auto-create LAN tunnel",
     "When Minecraft logs an Open to LAN port, Fishbattery can create a Playit Minecraft Java tunnel automatically."
   );
-  const autoTunnelToggle = makeToggle(playitState.autoTunnelEnabled, async (enabled) => {
+  const autoTunnelToggle = makeToggle(uiState.playitState.autoTunnelEnabled, async (enabled) => {
     try {
-      playitState = {
-        ...playitState,
+      uiState.playitState = {
+        ...uiState.playitState,
         ...((await backend.playitSetAutoTunnelEnabled(enabled)) as PlayitUiState),
         lastError: null
       };
@@ -7290,8 +6850,8 @@ function renderPlayitPanel() {
   tunnelControls.style.gap = "8px";
   tunnelControls.style.flexWrap = "wrap";
 
-  const tunnelNameInput = makeInput(playitTunnelNameDraft, "Tunnel name", (v) => {
-    playitTunnelNameDraft = v;
+  const tunnelNameInput = makeInput(uiState.playitTunnelNameDraft, "Tunnel name", (v) => {
+    uiState.playitTunnelNameDraft = v;
   });
   tunnelNameInput.style.maxWidth = "260px";
   const tunnelModeSelect = makeSelect(
@@ -7300,29 +6860,29 @@ function renderPlayitPanel() {
       { value: "minecraft-java", label: "Minecraft Java" },
       { value: "custom-tcp", label: "Custom TCP (Premium)" }
     ],
-    playitTunnelModeDraft,
+    uiState.playitTunnelModeDraft,
     (v) => {
       if (v === "minecraft-java" || v === "custom-tcp" || v === "custom-udp") {
-        playitTunnelModeDraft = v;
+        uiState.playitTunnelModeDraft = v;
       }
     }
   );
   tunnelModeSelect.style.maxWidth = "220px";
-  const tunnelPortInput = makeInput(playitTunnelPortDraft, "Local port", (v) => {
-    playitTunnelPortDraft = v.replace(/[^\d]/g, "");
+  const tunnelPortInput = makeInput(uiState.playitTunnelPortDraft, "Local port", (v) => {
+    uiState.playitTunnelPortDraft = v.replace(/[^\d]/g, "");
   });
   tunnelPortInput.style.maxWidth = "140px";
   const btnCreateTunnel = document.createElement("button");
   btnCreateTunnel.className = "btn btnPrimary";
   btnCreateTunnel.textContent = "Create tunnel";
   setActionButtonIconKey(btnCreateTunnel, "plus");
-  btnCreateTunnel.disabled = !playitState.linked || !String(playitTunnelPortDraft || "").trim();
+  btnCreateTunnel.disabled = !uiState.playitState.linked || !String(uiState.playitTunnelPortDraft || "").trim();
   btnCreateTunnel.onclick = () =>
     guarded(async () => {
       try {
-        const mode = playitTunnelModeDraft;
+        const mode = uiState.playitTunnelModeDraft;
         if (mode === "minecraft-java") {
-          await createPlayitMinecraftLanTunnel(Number(playitTunnelPortDraft || 25565), "manual");
+          await createPlayitMinecraftLanTunnel(Number(uiState.playitTunnelPortDraft || 25565), "manual");
           return;
         }
         const created = await backend.playitCreateTunnel({
@@ -7331,10 +6891,10 @@ function renderPlayitPanel() {
           portType: mode === "custom-tcp" ? ("tcp" as const) : ("udp" as const),
           portCount: 1,
           localIp: "127.0.0.1",
-          localPort: Number(playitTunnelPortDraft || 25565),
+          localPort: Number(uiState.playitTunnelPortDraft || 25565),
           enabled: true
         });
-        playitTunnelNameDraft = "";
+        uiState.playitTunnelNameDraft = "";
         await refreshPlayitState(true);
         await finalizePlayitTunnelReady(
           created?.created ?? null,
@@ -7351,9 +6911,9 @@ function renderPlayitPanel() {
     });
 
   tunnelPortInput.oninput = () => {
-    playitTunnelPortDraft = tunnelPortInput.value.replace(/[^\d]/g, "");
-    tunnelPortInput.value = playitTunnelPortDraft;
-    btnCreateTunnel.disabled = !playitState.linked || !String(playitTunnelPortDraft || "").trim();
+    uiState.playitTunnelPortDraft = tunnelPortInput.value.replace(/[^\d]/g, "");
+    tunnelPortInput.value = uiState.playitTunnelPortDraft;
+    btnCreateTunnel.disabled = !uiState.playitState.linked || !String(uiState.playitTunnelPortDraft || "").trim();
   };
 
   tunnelControls.appendChild(tunnelModeSelect);
@@ -7366,18 +6926,18 @@ function renderPlayitPanel() {
   const tunnelsTitle = makeH3("Tunnels");
   shell.appendChild(tunnelsTitle);
 
-  if (!playitState.activeTunnels.length) {
+  if (!uiState.playitState.activeTunnels.length) {
     const empty = document.createElement("div");
     empty.className = "setRow";
     const emptyText = document.createElement("div");
     emptyText.className = "setHelp";
-    emptyText.textContent = playitState.linked
+    emptyText.textContent = uiState.playitState.linked
       ? "No tunnels yet. Create one above to get a shareable join address."
       : "No linked Playit account yet.";
     empty.appendChild(emptyText);
     shell.appendChild(empty);
   } else {
-    for (const tunnel of playitState.activeTunnels) {
+    for (const tunnel of uiState.playitState.activeTunnels) {
       const row = document.createElement("div");
       row.className = "setRow";
 
@@ -7476,11 +7036,11 @@ settingsTabProfile.onclick = () => setSettingsTab("profile");
 // Render server entries.
 async function renderServerEntries(instanceId: string | null) {
   serverList.innerHTML = "";
-  editServerId = null;
+  uiState.editServerId = null;
   serverNameInput.value = "";
   serverAddressInput.value = "";
 
-  if (!instanceId || modalMode !== "edit") {
+  if (!instanceId || uiState.modalMode !== "edit") {
     serverList.innerHTML = '<div class="muted" style="font-size:12px">Create/save instance first to manage servers.</div>';
     return;
   }
@@ -7529,7 +7089,7 @@ async function renderServerEntries(instanceId: string | null) {
     btnEdit.className = "btn";
     btnEdit.textContent = "Edit";
     btnEdit.onclick = () => {
-      editServerId = entry.id;
+      uiState.editServerId = entry.id;
       serverNameInput.value = entry.name;
       serverAddressInput.value = entry.address;
     };
@@ -7612,15 +7172,15 @@ function syncModalFieldsFromInstance(i: any) {
             ? i.neoforgeVersion ?? ""
             : "";
   updateCreateLoaderUi();
-  modalInstanceSyncEnabled = i.syncEnabled !== false;
+  uiState.modalInstanceSyncEnabled = i.syncEnabled !== false;
   renderModalInstanceSyncToggle();
 }
 
-async function refreshEditedInstanceWorkspace(targetTab: ModalTabId = activeModalTab) {
-  if (modalMode !== "edit" || !editInstanceId) return null;
+async function refreshEditedInstanceWorkspace(targetTab: ModalTabId = uiState.activeModalTab) {
+  if (uiState.modalMode !== "edit" || !uiState.editInstanceId) return null;
   state.instances = await backend.instancesList();
   await renderInstances();
-  const inst = (state.instances?.instances ?? []).find((x: any) => String(x.id) === String(editInstanceId)) ?? null;
+  const inst = (state.instances?.instances ?? []).find((x: any) => String(x.id) === String(uiState.editInstanceId)) ?? null;
   if (!inst) return null;
 
   syncModalFieldsFromInstance(inst);
@@ -7641,9 +7201,9 @@ async function refreshEditedInstanceWorkspace(targetTab: ModalTabId = activeModa
   if (targetTab === "discover") {
     await runInstanceModrinthContentSearch(inst.id);
   }
-  if (selectedInstanceId && String(selectedInstanceId) === String(inst.id)) {
+  if (uiState.selectedInstanceId && String(uiState.selectedInstanceId) === String(inst.id)) {
     await renderInstancePage();
-    if (librarySurface === "discover") {
+    if (uiState.librarySurface === "discover") {
       await renderDiscoverPage();
     }
   }
@@ -7882,7 +7442,7 @@ async function refreshInstanceContentUpdateState(instanceId: string, force = fal
     };
     instanceContentUpdateStateByInstance.set(instanceId, nextState);
     setInstanceUpdateButtonState(instanceId);
-    if (selectedInstanceId === instanceId && selectedInstanceTab === "content") {
+    if (uiState.selectedInstanceId === instanceId && uiState.selectedInstanceTab === "content") {
       void renderInstanceInstalledList(instanceId);
     }
     return nextState;
@@ -7896,7 +7456,7 @@ async function refreshInstanceContentUpdateState(instanceId: string, force = fal
     instanceContentUpdateStateByInstance.set(instanceId, failedState);
     setInstanceUpdateButtonState(instanceId);
     appendLog(`[content-updates] Failed checking updates for ${instanceId}: ${failedState.error}`);
-    if (selectedInstanceId === instanceId && selectedInstanceTab === "content") {
+    if (uiState.selectedInstanceId === instanceId && uiState.selectedInstanceTab === "content") {
       void renderInstanceInstalledList(instanceId);
     }
     return failedState;
@@ -7964,16 +7524,16 @@ async function applyInstanceContentUpdates(instanceId: string, updates: any[]) {
 }
 
 async function openInstancePage(instance: any, tab: InstancePageTab = "content") {
-  selectedInstanceId = String(instance?.id || "");
+  uiState.selectedInstanceId = String(instance?.id || "");
   cacheSelectedInstanceSnapshot(instance);
-  selectedInstanceTab = tab;
+  uiState.selectedInstanceTab = tab;
   setLibrarySurface("instance");
   setView("library");
   await renderInstancePage();
 }
 
-async function openDiscoverPage(instance: any, kind: DiscoverKind = discoverKind) {
-  selectedInstanceId = String(instance?.id || "");
+async function openDiscoverPage(instance: any, kind: DiscoverKind = uiState.discoverKind) {
+  uiState.selectedInstanceId = String(instance?.id || "");
   cacheSelectedInstanceSnapshot(instance);
   setDiscoverKind(kind);
   setLibrarySurface("discover");
@@ -7989,10 +7549,10 @@ async function renderInstanceInstalledList(instanceId: string) {
   const updatesState = getInstanceContentUpdateState(instanceId);
   const filtered = entries.filter((entry) => {
     const update = findInstanceContentUpdate(entry, updatesState);
-    if (instanceContentFilter !== "all" && instanceContentFilter !== "updates" && entry.kind !== instanceContentFilter) {
+    if (uiState.instanceContentFilter !== "all" && uiState.instanceContentFilter !== "updates" && entry.kind !== uiState.instanceContentFilter) {
       return false;
     }
-    if (instanceContentFilter === "updates" && !(update?.canUpdate && update?.updateAvailable)) {
+    if (uiState.instanceContentFilter === "updates" && !(update?.canUpdate && update?.updateAvailable)) {
       return false;
     }
     if (!search) return true;
@@ -8023,7 +7583,7 @@ async function renderInstanceInstalledList(instanceId: string) {
         ? "Could not check for updates right now."
         : `${updatesState.updateableCount} update${updatesState.updateableCount === 1 ? "" : "s"} available`;
   instanceContentSummary.textContent =
-    instanceContentFilter === "updates"
+    uiState.instanceContentFilter === "updates"
       ? updatesState.status === "checking"
         ? "Checking installed content for updates..."
         : updatesState.updateableCount > 0
@@ -8037,7 +7597,7 @@ async function renderInstanceInstalledList(instanceId: string) {
     const empty = document.createElement("div");
     empty.className = "emptyInstances";
     empty.innerHTML =
-      instanceContentFilter === "updates"
+      uiState.instanceContentFilter === "updates"
         ? updatesState.status === "checking"
           ? "<strong>Checking for updates</strong><p>Fishbattery is looking across the supported platforms for newer compatible files.</p>"
           : "<strong>No updates available</strong><p>Everything installed in this instance is already on the latest compatible build we could find.</p>"
@@ -8108,7 +7668,7 @@ async function renderInstanceInstalledList(instanceId: string) {
       updateBtn.onclick = () =>
         guarded(async () => {
           await applyInstanceContentUpdates(instanceId, [update]);
-          if (editInstanceId === instanceId) {
+          if (uiState.editInstanceId === instanceId) {
             await renderLocalContent(instanceId);
           }
         });
@@ -8125,7 +7685,7 @@ async function renderInstanceInstalledList(instanceId: string) {
           await backend.contentToggleEnabled(instanceId, entry.kind, fileName, !entry.enabled);
         }
         await renderInstanceInstalledList(instanceId);
-        if (editInstanceId === instanceId) {
+        if (uiState.editInstanceId === instanceId) {
           await renderLocalContent(instanceId);
         }
       });
@@ -8142,7 +7702,7 @@ async function renderInstanceInstalledList(instanceId: string) {
           await backend.contentRemove(instanceId, entry.kind, fileName);
         }
         await renderInstanceInstalledList(instanceId);
-        if (editInstanceId === instanceId) {
+        if (uiState.editInstanceId === instanceId) {
           await renderLocalContent(instanceId);
         }
       });
@@ -8190,7 +7750,7 @@ async function renderInstanceInstalledList(instanceId: string) {
     row.append(left, right);
     instanceInstalledList.appendChild(row);
   }
-  if (inst && editInstanceId === inst.id) {
+  if (inst && uiState.editInstanceId === inst.id) {
     await renderLocalContent(inst.id);
   }
 }
@@ -8203,7 +7763,7 @@ async function renderInstanceWorldsPage(inst: any) {
     `instanceWorldsList(${String(inst?.id || "")})`
   ).catch(() => ({ worlds: [], savesPath: "" }));
   const worlds = Array.isArray(worldsState?.worlds) ? worldsState.worlds : [];
-  const syncedWorldsForInstance = cloudWorldSyncState.items.filter(
+  const syncedWorldsForInstance = uiState.cloudWorldSyncState.items.filter(
     (item) => String(item.instanceId || "") === String(inst?.id || "")
   );
   const data = await withTimeout(backend.serversList(inst.id), 4000, `serversList(${String(inst?.id || "")})`).catch(
@@ -8211,12 +7771,12 @@ async function renderInstanceWorldsPage(inst: any) {
   );
   const servers = Array.isArray(data?.servers) ? data.servers : [];
   const filteredWorlds = worlds.filter((world: any) => {
-    if (instanceWorldsFilter === "servers") return false;
+    if (uiState.instanceWorldsFilter === "servers") return false;
     const haystack = [world.name, world.folderName, world.path].filter(Boolean).join(" ").toLowerCase();
     return !search || haystack.includes(search);
   });
   const filteredServers = servers.filter((server: any) => {
-    if (instanceWorldsFilter === "singleplayer") return false;
+    if (uiState.instanceWorldsFilter === "singleplayer") return false;
     const haystack = [server.name, server.address, server.notes].filter(Boolean).join(" ").toLowerCase();
     return !search || haystack.includes(search);
   });
@@ -8225,7 +7785,7 @@ async function renderInstanceWorldsPage(inst: any) {
       (world: any) => String(world?.id || world?.folderName || "") === String(item.worldId || "")
     );
     if (existsLocally) return false;
-    if (instanceWorldsFilter === "servers") return false;
+    if (uiState.instanceWorldsFilter === "servers") return false;
     const haystack = [item.worldName, item.worldId].filter(Boolean).join(" ").toLowerCase();
     return !search || haystack.includes(search);
   });
@@ -8297,10 +7857,10 @@ async function renderInstanceWorldsPage(inst: any) {
       isRemovingSync ||
       isSynced ||
       !state.launcherAccount?.activeAccountId ||
-      !cloudWorldSyncState.configured ||
-      cloudWorldSyncState.loading ||
-      cloudWorldSyncState.summary.uploadsBlocked;
-    syncBtn.title = cloudWorldSyncState.summary.uploadsBlockedReason || "";
+      !uiState.cloudWorldSyncState.configured ||
+      uiState.cloudWorldSyncState.loading ||
+      uiState.cloudWorldSyncState.summary.uploadsBlocked;
+    syncBtn.title = uiState.cloudWorldSyncState.summary.uploadsBlockedReason || "";
     syncBtn.onclick = () =>
       void guarded(async () => {
         await syncWorldToCloud(inst, world);
@@ -8470,7 +8030,7 @@ async function renderInstanceWorldsPage(inst: any) {
     void backend
       .serversRefreshStatus(inst.id, false)
       .then(() => {
-        if (selectedInstanceId === inst.id && selectedInstanceTab === "worlds") {
+        if (uiState.selectedInstanceId === inst.id && uiState.selectedInstanceTab === "worlds") {
           void renderInstanceWorldsPage(inst);
         }
       })
@@ -8487,11 +8047,11 @@ async function renderInstancePage() {
     setView("library");
     return;
   }
-  const renderGeneration = ++renderInstancePageGeneration;
+  const renderGeneration = ++uiState.renderInstancePageGeneration;
   const instanceId = String(inst.id || "");
-  const renderTab = selectedInstanceTab;
+  const renderTab = uiState.selectedInstanceTab;
   const supportsModdedContent = instanceSupportsModdedContent(inst);
-  if (!supportsModdedContent && (instanceContentFilter === "mods" || instanceContentFilter === "shaderpacks")) {
+  if (!supportsModdedContent && (uiState.instanceContentFilter === "mods" || uiState.instanceContentFilter === "shaderpacks")) {
     setInstanceContentFilter("resourcepacks");
   }
   instanceFilterMods.style.display = supportsModdedContent ? "" : "none";
@@ -8500,7 +8060,7 @@ async function renderInstancePage() {
   instanceUploadShaderpacksOption.style.display = supportsModdedContent ? "" : "none";
   renderInstanceIconInto(instanceHeroIcon, inst, null);
   if (instanceBreadcrumbs) {
-    instanceBreadcrumbs.textContent = `Library / ${inst.name || "Instance"} / ${selectedInstanceTab[0].toUpperCase()}${selectedInstanceTab.slice(1)}`;
+    instanceBreadcrumbs.textContent = `Library / ${inst.name || "Instance"} / ${uiState.selectedInstanceTab[0].toUpperCase()}${uiState.selectedInstanceTab.slice(1)}`;
   }
   instanceHeroName.textContent = inst.name || "Instance";
   const playedMs = Number(inst?.playtimeMs || 0);
@@ -8549,7 +8109,7 @@ async function renderInstancePage() {
     });
   instanceOpenFolderBtn.onclick = () => void backend.instancesOpenFolder(instanceId);
   instanceEditBtn.onclick = () => void openInstanceWorkspace(inst, "general");
-  btnBrowseInstanceContent.onclick = () => void openDiscoverPage(inst, discoverKind);
+  btnBrowseInstanceContent.onclick = () => void openDiscoverPage(inst, uiState.discoverKind);
   instanceRefreshContentBtn.onclick = () =>
     void guarded(async () => {
       instanceContentUpdateStateByInstance.delete(instanceId);
@@ -8570,35 +8130,35 @@ async function renderInstancePage() {
   };
   instanceUploadModsOption.onclick = () => {
     setInstanceUploadMenuOpen(false);
-    editInstanceId = instanceId;
+    uiState.editInstanceId = instanceId;
     void pickAndAdd("mods");
   };
   instanceUploadShaderpacksOption.onclick = () => {
     setInstanceUploadMenuOpen(false);
-    editInstanceId = instanceId;
+    uiState.editInstanceId = instanceId;
     void pickAndAdd("shaderpacks");
   };
   instanceUploadResourcepacksOption.onclick = () => {
     setInstanceUploadMenuOpen(false);
-    editInstanceId = instanceId;
+    uiState.editInstanceId = instanceId;
     void pickAndAdd("resourcepacks");
   };
   instanceOpenWorldFolderBtn.onclick = () => void backend.instancesOpenSubfolder(instanceId, "saves");
 
-  setInstanceTab(selectedInstanceTab);
-  if (selectedInstanceTab === "content") {
+  setInstanceTab(uiState.selectedInstanceTab);
+  if (uiState.selectedInstanceTab === "content") {
     instanceContentSummary.textContent = "Loading installed content...";
     instanceInstalledList.innerHTML = "";
     setInstanceUpdateButtonState(instanceId);
-  } else if (selectedInstanceTab === "worlds") {
+  } else if (uiState.selectedInstanceTab === "worlds") {
     instanceWorldsSummary.textContent = "Loading worlds and saved servers...";
     instanceWorldsListPage.innerHTML = "";
   }
 
   void backend.instancesGetIcon(instanceId)
     .then((iconData) => {
-      if (renderGeneration !== renderInstancePageGeneration) return;
-      if (String(selectedInstanceId || "") !== instanceId || selectedInstanceTab !== renderTab) return;
+      if (renderGeneration !== uiState.renderInstancePageGeneration) return;
+      if (String(uiState.selectedInstanceId || "") !== instanceId || uiState.selectedInstanceTab !== renderTab) return;
       renderInstanceIconInto(instanceHeroIcon, inst, iconData || null);
     })
     .catch(() => {
@@ -8607,32 +8167,32 @@ async function renderInstancePage() {
 
   void backend.launchIsRunning(instanceId)
     .then((running) => {
-      if (renderGeneration !== renderInstancePageGeneration) return;
-      if (String(selectedInstanceId || "") !== instanceId) return;
+      if (renderGeneration !== uiState.renderInstancePageGeneration) return;
+      if (String(uiState.selectedInstanceId || "") !== instanceId) return;
       setInstancePlayButtonState(running ? "running" : getInstanceLaunchVisualState(instanceId));
     })
     .catch(() => {
-      if (renderGeneration !== renderInstancePageGeneration) return;
-      if (String(selectedInstanceId || "") !== instanceId) return;
+      if (renderGeneration !== uiState.renderInstancePageGeneration) return;
+      if (String(uiState.selectedInstanceId || "") !== instanceId) return;
       setInstancePlayButtonState(getInstanceLaunchVisualState(instanceId));
     });
 
-  if (selectedInstanceTab === "content") {
+  if (uiState.selectedInstanceTab === "content") {
     void refreshInstanceContentUpdateState(instanceId).catch(() => {
       setInstanceUpdateButtonState(instanceId);
     });
     void renderInstanceInstalledList(instanceId).catch((err: any) => {
-      if (renderGeneration !== renderInstancePageGeneration) return;
-      if (String(selectedInstanceId || "") !== instanceId) return;
+      if (renderGeneration !== uiState.renderInstancePageGeneration) return;
+      if (String(uiState.selectedInstanceId || "") !== instanceId) return;
       instanceContentSummary.textContent = "Could not load installed content.";
       instanceInstalledList.innerHTML =
         "<div class=\"emptyInstances\"><strong>Installed content could not be loaded</strong><p>Try Refresh, or reopen the instance page.</p></div>";
       appendLog(`[instance] Installed content failed to load: ${String(err?.message ?? err)}`);
     });
-  } else if (selectedInstanceTab === "worlds") {
+  } else if (uiState.selectedInstanceTab === "worlds") {
     void renderInstanceWorldsPage(inst).catch((err: any) => {
-      if (renderGeneration !== renderInstancePageGeneration) return;
-      if (String(selectedInstanceId || "") !== instanceId) return;
+      if (renderGeneration !== uiState.renderInstancePageGeneration) return;
+      if (String(uiState.selectedInstanceId || "") !== instanceId) return;
       instanceWorldsSummary.textContent = "Could not load worlds and servers.";
       instanceWorldsListPage.innerHTML =
         "<div class=\"emptyInstances\"><strong>Worlds and servers could not be loaded</strong><p>Try Refresh, or reopen the instance page.</p></div>";
@@ -8644,15 +8204,15 @@ async function renderInstancePage() {
 }
 
 function matchesDiscoverCategory(item: { title?: string; description?: string; categories?: string[] | null }) {
-  if (discoverCategory === "all") return true;
+  if (uiState.discoverCategory === "all") return true;
   const actualCategories = Array.isArray(item.categories)
     ? item.categories.map((value) => String(value || "").trim().toLowerCase()).filter(Boolean)
     : [];
   if (actualCategories.length) {
-    return actualCategories.includes(discoverCategory);
+    return actualCategories.includes(uiState.discoverCategory);
   }
-  const category = (DISCOVER_CATEGORY_SETS[discoverKind] || DISCOVER_MOD_CATEGORIES).find(
-    (entry) => entry.id === discoverCategory
+  const category = (DISCOVER_CATEGORY_SETS[uiState.discoverKind] || DISCOVER_MOD_CATEGORIES).find(
+    (entry) => entry.id === uiState.discoverCategory
   );
   if (!category) return true;
   const haystack = [item.title, item.description].filter(Boolean).join(" ").toLowerCase();
@@ -8660,7 +8220,7 @@ function matchesDiscoverCategory(item: { title?: string; description?: string; c
 }
 
 function inferDiscoverCategories(item: { title?: string; description?: string; categories?: string[] | null }) {
-  const categories = DISCOVER_CATEGORY_SETS[discoverKind] || DISCOVER_MOD_CATEGORIES;
+  const categories = DISCOVER_CATEGORY_SETS[uiState.discoverKind] || DISCOVER_MOD_CATEGORIES;
   const actualCategories = Array.isArray(item.categories)
     ? item.categories
         .map((value) => String(value || "").trim().toLowerCase())
@@ -8687,9 +8247,9 @@ function getAvailableDiscoverPlatforms(kind: DiscoverKind): Array<{ value: Disco
 }
 
 function syncDiscoverPlatformOptions() {
-  const options = getAvailableDiscoverPlatforms(discoverKind);
-  if (!options.some((option) => option.value === discoverPlatform)) {
-    discoverPlatform = options[0]?.value ?? "modrinth";
+  const options = getAvailableDiscoverPlatforms(uiState.discoverKind);
+  if (!options.some((option) => option.value === uiState.discoverPlatform)) {
+    uiState.discoverPlatform = options[0]?.value ?? "modrinth";
   }
   discoverPlatformSelect.innerHTML = "";
   for (const option of options) {
@@ -8698,20 +8258,20 @@ function syncDiscoverPlatformOptions() {
     el.textContent = option.label;
     discoverPlatformSelect.appendChild(el);
   }
-  discoverPlatformSelect.value = discoverPlatform;
+  discoverPlatformSelect.value = uiState.discoverPlatform;
   discoverPlatformSelect.closest(".toolbarSelect")?.setAttribute("data-disabled", options.length <= 1 ? "true" : "false");
   discoverPlatformSelect.disabled = options.length <= 1;
 }
 
 function resetDiscoverPaging() {
-  discoverPage = 1;
+  uiState.discoverPage = 1;
 }
 
 function getDiscoverBackendIndex(query: string): "relevance" | "downloads" | "updated" | "name" {
-  if (discoverSortMode === "name") {
+  if (uiState.discoverSortMode === "name") {
     return query ? "relevance" : "downloads";
   }
-  return discoverSortMode;
+  return uiState.discoverSortMode;
 }
 
 function renderDiscoverPagination(currentPage: number, totalPages: number) {
@@ -8725,8 +8285,8 @@ function renderDiscoverPagination(currentPage: number, totalPages: number) {
     button.textContent = label;
     button.disabled = disabled;
     button.onclick = () => {
-      if (page === discoverPage || disabled) return;
-      discoverPage = page;
+      if (page === uiState.discoverPage || disabled) return;
+      uiState.discoverPage = page;
       void renderDiscoverPage();
     };
     return button;
@@ -8808,11 +8368,6 @@ function mergeDiscoverHits(hits: any[], query: string) {
   return Array.from(merged.values());
 }
 
-type InstalledDiscoverIndex = {
-  titleKeys: Set<string>;
-  providerProjectIds: Set<string>;
-};
-
 function buildInstalledDiscoverIndex(
   entries: Array<{ kind: "mods" | "resourcepacks" | "shaderpacks"; title: string; source: string | null; projectId?: string | null }>,
   kind: DiscoverKind
@@ -8866,7 +8421,7 @@ async function renderDiscoverPage() {
     return;
   }
   const supportsModdedContent = instanceSupportsModdedContent(inst);
-  if (!supportsModdedContent && (discoverKind === "mods" || discoverKind === "shaderpacks")) {
+  if (!supportsModdedContent && (uiState.discoverKind === "mods" || uiState.discoverKind === "shaderpacks")) {
     setDiscoverKind("resourcepacks");
   }
   discoverKindMods.style.display = supportsModdedContent ? "" : "none";
@@ -8881,25 +8436,25 @@ async function renderDiscoverPage() {
       discoverVersionSelect.appendChild(opt);
     }
   }
-  const preferredVersion = discoverVersionFilter || String(inst.mcVersion || "");
+  const preferredVersion = uiState.discoverVersionFilter || String(inst.mcVersion || "");
   discoverVersionSelect.value = preferredVersion;
   if (!discoverVersionSelect.value) discoverVersionSelect.value = String(inst.mcVersion || "");
   if (!discoverVersionSelect.value && discoverVersionSelect.options.length) {
     discoverVersionSelect.value = String(discoverVersionSelect.options[0]?.value || "");
   }
-  discoverVersionFilter = String(discoverVersionSelect.value || "");
-  const preferredLoader = (discoverLoaderFilter || String(inst.loader || "fabric")) as DiscoverLoaderFilter;
+  uiState.discoverVersionFilter = String(discoverVersionSelect.value || "");
+  const preferredLoader = (uiState.discoverLoaderFilter || String(inst.loader || "fabric")) as DiscoverLoaderFilter;
   discoverLoaderSelect.value = preferredLoader;
   if (!discoverLoaderSelect.value) discoverLoaderSelect.value = String(inst.loader || "fabric");
-  discoverLoaderFilter = DISCOVER_LOADER_FILTER_SET.has(discoverLoaderSelect.value as DiscoverLoaderFilter)
+  uiState.discoverLoaderFilter = DISCOVER_LOADER_FILTER_SET.has(discoverLoaderSelect.value as DiscoverLoaderFilter)
     ? (discoverLoaderSelect.value as DiscoverLoaderFilter)
     : "";
-  discoverHideInstalled.checked = discoverHideInstalledState;
+  discoverHideInstalled.checked = uiState.discoverHideInstalledState;
   syncDiscoverPlatformOptions();
-  discoverSortSelect.value = discoverSortMode;
-  discoverPageSizeSelect.value = String(discoverPageSize);
-  discoverVersionSelect.style.display = discoverVersionLocked ? "none" : "";
-  discoverLoaderSelect.style.display = discoverLoaderLocked ? "none" : "";
+  discoverSortSelect.value = uiState.discoverSortMode;
+  discoverPageSizeSelect.value = String(uiState.discoverPageSize);
+  discoverVersionSelect.style.display = uiState.discoverVersionLocked ? "none" : "";
+  discoverLoaderSelect.style.display = uiState.discoverLoaderLocked ? "none" : "";
   renderDiscoverCategories();
 
   const iconData = await backend.instancesGetIcon(inst.id).catch(() => null);
@@ -8910,24 +8465,24 @@ async function renderDiscoverPage() {
   renderDiscoverLockCard(
     discoverVersionLock,
     "Game version",
-    discoverVersionLocked ? String(inst.mcVersion || "unknown") : String(discoverVersionSelect.value || "Any"),
-    discoverVersionLocked,
+    uiState.discoverVersionLocked ? String(inst.mcVersion || "unknown") : String(discoverVersionSelect.value || "Any"),
+    uiState.discoverVersionLocked,
     () => {
-      discoverVersionLocked = !discoverVersionLocked;
-      saveUiPreferences({ discoverVersionLocked });
-      discoverVersionSelect.style.display = discoverVersionLocked ? "none" : "";
+      uiState.discoverVersionLocked = !uiState.discoverVersionLocked;
+      saveUiPreferences({ discoverVersionLocked: uiState.discoverVersionLocked });
+      discoverVersionSelect.style.display = uiState.discoverVersionLocked ? "none" : "";
       void renderDiscoverPage();
     }
   );
   renderDiscoverLockCard(
     discoverLoaderLock,
     "Loader",
-    discoverLoaderLocked ? humanizeLoader(getInstanceDisplayLoader(inst)) : humanizeLoader(discoverLoaderSelect.value || "vanilla"),
-    discoverLoaderLocked,
+    uiState.discoverLoaderLocked ? humanizeLoader(getInstanceDisplayLoader(inst)) : humanizeLoader(discoverLoaderSelect.value || "vanilla"),
+    uiState.discoverLoaderLocked,
     () => {
-      discoverLoaderLocked = !discoverLoaderLocked;
-      saveUiPreferences({ discoverLoaderLocked });
-      discoverLoaderSelect.style.display = discoverLoaderLocked ? "none" : "";
+      uiState.discoverLoaderLocked = !uiState.discoverLoaderLocked;
+      saveUiPreferences({ discoverLoaderLocked: uiState.discoverLoaderLocked });
+      discoverLoaderSelect.style.display = uiState.discoverLoaderLocked ? "none" : "";
       void renderDiscoverPage();
     }
   );
@@ -8938,18 +8493,18 @@ async function renderDiscoverPage() {
   discoverPagination.innerHTML = "";
   const installedSnapshot = await getInstanceLocalContentSnapshot(inst.id).catch(() => null);
   const installedEntries = installedSnapshot ? buildInstanceInstalledEntries(installedSnapshot) : [];
-  const installedIndex = buildInstalledDiscoverIndex(installedEntries as any, discoverKind);
+  const installedIndex = buildInstalledDiscoverIndex(installedEntries as any, uiState.discoverKind);
 
-  const resolvedVersion = discoverVersionLocked ? String(inst.mcVersion || "") : String(discoverVersionSelect.value || "");
-  const resolvedLoader = (discoverLoaderLocked ? String(inst.loader || "fabric") : String(discoverLoaderSelect.value || "fabric")) as any;
-  const pageOffset = Math.max(0, (discoverPage - 1) * discoverPageSize);
+  const resolvedVersion = uiState.discoverVersionLocked ? String(inst.mcVersion || "") : String(discoverVersionSelect.value || "");
+  const resolvedLoader = (uiState.discoverLoaderLocked ? String(inst.loader || "fabric") : String(discoverLoaderSelect.value || "fabric")) as any;
+  const pageOffset = Math.max(0, (uiState.discoverPage - 1) * uiState.discoverPageSize);
   const backendIndex = getDiscoverBackendIndex(q);
 
   let hits: any[] = [];
   let totalHits = 0;
   let providerWarning = "";
-  if (discoverKind === "mods" && discoverPlatform === "all") {
-    const aggregateBatchSize = Math.min(discoverPageSize * 2, 60);
+  if (uiState.discoverKind === "mods" && uiState.discoverPlatform === "all") {
+    const aggregateBatchSize = Math.min(uiState.discoverPageSize * 2, 60);
     const [modrinthData, curseforgeData] = await Promise.all([
       backend
         .modrinthModsSearch(
@@ -8960,7 +8515,7 @@ async function renderDiscoverPage() {
           aggregateBatchSize,
           pageOffset,
           backendIndex,
-          discoverCategory
+          uiState.discoverCategory
         )
         .catch(() => ({ hits: [], totalHits: 0 })),
       backend
@@ -8971,7 +8526,7 @@ async function renderDiscoverPage() {
           resolvedLoader,
           aggregateBatchSize,
           pageOffset,
-          discoverCategory
+          uiState.discoverCategory
         )
         .catch((err: any) => {
           providerWarning = String(err?.message || err || "");
@@ -8986,16 +8541,16 @@ async function renderDiscoverPage() {
       q
     );
     totalHits = Number(modrinthData?.totalHits || 0) + Number(curseforgeData?.totalHits || 0);
-  } else if (discoverKind === "mods" && discoverPlatform === "curseforge") {
+  } else if (uiState.discoverKind === "mods" && uiState.discoverPlatform === "curseforge") {
     try {
       const data = await backend.curseforgeModsSearch(
         inst.id,
         q,
         resolvedVersion,
         resolvedLoader,
-        discoverPageSize,
+        uiState.discoverPageSize,
         pageOffset,
-        discoverCategory
+        uiState.discoverCategory
       );
       hits = Array.isArray(data?.hits) ? data.hits.map((hit: any) => ({ ...hit, source: "curseforge" })) : [];
       totalHits = Number(data?.totalHits || hits.length || 0);
@@ -9004,29 +8559,29 @@ async function renderDiscoverPage() {
       hits = [];
       totalHits = 0;
     }
-  } else if (discoverKind === "mods") {
+  } else if (uiState.discoverKind === "mods") {
     const data = await backend.modrinthModsSearch(
       inst.id,
       q,
       resolvedVersion,
       resolvedLoader,
-      discoverPageSize,
+      uiState.discoverPageSize,
       pageOffset,
       backendIndex,
-      discoverCategory
+      uiState.discoverCategory
     );
     hits = Array.isArray(data?.hits) ? data.hits.map((hit: any) => ({ ...hit, source: "modrinth" })) : [];
     totalHits = Number(data?.totalHits || hits.length || 0);
   } else {
     const data = await backend.modrinthContentSearch(
       inst.id,
-      discoverKind === "shaderpacks" ? "shaderpack" : "resourcepack",
+      uiState.discoverKind === "shaderpacks" ? "shaderpack" : "resourcepack",
       q,
       resolvedVersion,
-      discoverPageSize,
+      uiState.discoverPageSize,
       pageOffset,
       backendIndex,
-      discoverCategory
+      uiState.discoverCategory
     );
     hits = Array.isArray(data?.hits) ? data.hits.map((hit: any) => ({ ...hit, source: "modrinth" })) : [];
     totalHits = Number(data?.totalHits || hits.length || 0);
@@ -9044,44 +8599,44 @@ async function renderDiscoverPage() {
         installedIndex.titleKeys.has(titleKey)
     };
   });
-  if (discoverHideInstalledState) {
+  if (uiState.discoverHideInstalledState) {
     visibleHits = visibleHits.filter((hit) => !hit.installed);
   }
   visibleHits.sort((left, right) => {
-    if (discoverSortMode === "downloads") return Number(right.downloads || 0) - Number(left.downloads || 0);
-    if (discoverSortMode === "updated") {
+    if (uiState.discoverSortMode === "downloads") return Number(right.downloads || 0) - Number(left.downloads || 0);
+    if (uiState.discoverSortMode === "updated") {
       return new Date(String(right.dateModified || 0)).getTime() - new Date(String(left.dateModified || 0)).getTime();
     }
-    if (discoverSortMode === "name") {
+    if (uiState.discoverSortMode === "name") {
       return String(left.title || "").localeCompare(String(right.title || ""), undefined, { sensitivity: "base", numeric: true });
     }
     return Number(right.follows || 0) - Number(left.follows || 0);
   });
-  if (discoverPlatform === "all") {
-    visibleHits = visibleHits.slice(0, discoverPageSize);
+  if (uiState.discoverPlatform === "all") {
+    visibleHits = visibleHits.slice(0, uiState.discoverPageSize);
   }
 
-  const totalPages = Math.max(1, Math.ceil(Math.max(totalHits, 0) / discoverPageSize));
-  if (discoverPage > totalPages) {
-    discoverPage = totalPages;
+  const totalPages = Math.max(1, Math.ceil(Math.max(totalHits, 0) / uiState.discoverPageSize));
+  if (uiState.discoverPage > totalPages) {
+    uiState.discoverPage = totalPages;
     void renderDiscoverPage();
     return;
   }
   const firstVisible = totalHits ? pageOffset + 1 : 0;
   const lastVisible = totalHits ? Math.min(pageOffset + visibleHits.length, totalHits) : 0;
   const hiddenInstalledNote =
-    discoverHideInstalledState && hits.length !== visibleHits.length
+    uiState.discoverHideInstalledState && hits.length !== visibleHits.length
       ? ` • ${visibleHits.length} visible after hiding installed`
       : "";
   discoverResultsMeta.textContent =
     `${totalHits.toLocaleString()} result${totalHits === 1 ? "" : "s"} in the bay • Showing ${firstVisible.toLocaleString()}-${lastVisible.toLocaleString()}` +
-    ` • Page ${discoverPage} of ${totalPages}` +
-    ` • ${discoverPlatform === "all" ? "Mixed providers" : getDiscoverProviderLabel(discoverPlatform)}` +
-    `${discoverKind === "mods" ? ` • ${humanizeLoader(resolvedLoader)}` : ""}` +
+    ` • Page ${uiState.discoverPage} of ${totalPages}` +
+    ` • ${uiState.discoverPlatform === "all" ? "Mixed providers" : getDiscoverProviderLabel(uiState.discoverPlatform)}` +
+    `${uiState.discoverKind === "mods" ? ` • ${humanizeLoader(resolvedLoader)}` : ""}` +
     `${resolvedVersion ? ` • ${resolvedVersion}` : ""}` +
     hiddenInstalledNote;
   discoverResults.innerHTML = "";
-  renderDiscoverPagination(discoverPage, totalPages);
+  renderDiscoverPagination(uiState.discoverPage, totalPages);
   if (!visibleHits.length) {
     const reason = providerWarning
       ? `<p>${providerWarning}</p>`
@@ -9147,14 +8702,14 @@ async function renderDiscoverPage() {
       void guarded(async () => {
         install.disabled = true;
         install.textContent = "Installing…";
-        if (discoverKind === "mods" && String(hit.source || "").toLowerCase() === "curseforge") {
+        if (uiState.discoverKind === "mods" && String(hit.source || "").toLowerCase() === "curseforge") {
           await backend.curseforgeModsInstall(inst.id, hit.projectId, hit.latestVersionId || undefined);
-        } else if (discoverKind === "mods") {
+        } else if (uiState.discoverKind === "mods") {
           await backend.modrinthModsInstall(inst.id, hit.projectId, hit.latestVersionId || undefined);
         } else {
           await backend.modrinthContentInstall(
             inst.id,
-            discoverKind === "shaderpacks" ? "shaderpack" : "resourcepack",
+            uiState.discoverKind === "shaderpacks" ? "shaderpack" : "resourcepack",
             hit.projectId,
             hit.latestVersionId || undefined
           );
@@ -9175,7 +8730,7 @@ async function launchForInstance(inst: any, serverAddress?: string) {
   const instanceId = String(inst?.id || "").trim();
   let keepLaunchPending = false;
   if (instanceId) {
-    lastLaunchedInstanceId = instanceId;
+    uiState.lastLaunchedInstanceId = instanceId;
     setInstanceLaunchPending(instanceId, true);
   }
   try {
@@ -9227,7 +8782,7 @@ async function launchForInstance(inst: any, serverAddress?: string) {
         imageUrl: null
       });
       invalidateHomeData();
-      if (activeView === "home") void renderHomeView(true);
+      if (uiState.activeView === "home") void renderHomeView(true);
     }
     if (!launchRes?.ok) {
       const errText = String(launchRes?.error || "Unknown launch failure");
@@ -9245,7 +8800,7 @@ async function launchForInstance(inst: any, serverAddress?: string) {
 
 // ---------------- Local content (mods/resourcepacks/shaderpacks uploads) ----------------
 async function renderLocalContent(instanceId: string | null) {
-  const can = modalMode === "edit" && !!instanceId;
+  const can = uiState.modalMode === "edit" && !!instanceId;
   if (!can) {
     if (modalLocalModsList) modalLocalModsList.innerHTML = '<div class="muted" style="font-size:12px">Select an instance first.</div>';
     if (resourcepacksList) resourcepacksList.innerHTML = '<div class="muted" style="font-size:12px">Select an instance first.</div>';
@@ -9388,27 +8943,27 @@ async function renderLocalContent(instanceId: string | null) {
 
 // Pick and add.
 async function pickAndAdd(kind: "mods" | "resourcepacks" | "shaderpacks") {
-  if (!editInstanceId) return;
+  if (!uiState.editInstanceId) return;
   const files = await backend.contentPickFiles(kind);
   if (!files?.length) return;
 
-  const res = await backend.contentAdd(editInstanceId, kind, files);
+  const res = await backend.contentAdd(uiState.editInstanceId, kind, files);
   const failed = (res ?? []).filter((x: any) => !x.ok);
   if (failed.length) {
     appendLog(`[content] Some files failed: ${failed.map((f: any) => `${f.name}: ${f.error}`).join(" | ")}`);
   }
 
-  await refreshEditedInstanceWorkspace(activeModalTab);
+  await refreshEditedInstanceWorkspace(uiState.activeModalTab);
   if (kind === "mods") {
-    const v = await backend.modsValidate(editInstanceId);
+    const v = await backend.modsValidate(uiState.editInstanceId);
     appendLog(`[validation] After add: ${v.summary} (${v.issues.length} issues)`);
   }
 }
 
 if (modalInstalledModsSearch) {
   modalInstalledModsSearch.oninput = () => {
-    if (activeModalTab !== "installed" || !editInstanceId) return;
-    void renderLocalContent(editInstanceId);
+    if (uiState.activeModalTab !== "installed" || !uiState.editInstanceId) return;
+    void renderLocalContent(uiState.editInstanceId);
   };
 }
 
@@ -9873,8 +9428,8 @@ async function runLauncherAccountAction(fn: () => Promise<void>) {
 }
 
 async function promptLauncherSignInOnStartup() {
-  if (launcherSignInPromptShown) return;
-  launcherSignInPromptShown = true;
+  if (uiState.launcherSignInPromptShown) return;
+  uiState.launcherSignInPromptShown = true;
   if (!state.launcherAccount?.configured) return;
   if (state.launcherAccount?.activeAccountId) return;
 
@@ -9930,24 +9485,6 @@ async function refreshLauncherSubscription() {
   }
   await refreshCloudWorldSyncState();
 }
-
-type LauncherAuthFormResult =
-  | {
-      action: "credentials";
-      mode: "login" | "register";
-      email: string;
-      password: string;
-      displayName?: string;
-    }
-  | {
-      action: "google";
-    }
-  | null;
-
-type LauncherProfileFormResult = {
-  displayName: string;
-  avatarUrl: string | null;
-} | null;
 
 // Open launcher two factor dialog.
 async function openLauncherTwoFactorDialog(): Promise<string | null> {
@@ -10861,8 +10398,8 @@ async function renderAccounts() {
     accountItems.appendChild(planHint);
   }
 
-  if (accounts.length && !accountAvatarWarmupInFlight) {
-    accountAvatarWarmupInFlight = true;
+  if (accounts.length && !uiState.accountAvatarWarmupInFlight) {
+    uiState.accountAvatarWarmupInFlight = true;
     void (async () => {
       let updated = false;
       for (const a of accounts) {
@@ -10875,7 +10412,7 @@ async function renderAccounts() {
           // keep fallback
         }
       }
-      accountAvatarWarmupInFlight = false;
+      uiState.accountAvatarWarmupInFlight = false;
       if (updated) await renderAccounts();
     })();
   }
@@ -10895,13 +10432,13 @@ function filteredInstances() {
     .filter((inst: any) => !q || buildInstanceSearchHaystack(inst).includes(q));
 
   items.sort((a: any, b: any) => {
-    if (instanceSortMode === "name") {
+    if (uiState.instanceSortMode === "name") {
       return String(a?.name || "").localeCompare(String(b?.name || ""), undefined, { sensitivity: "base", numeric: true });
     }
-    if (instanceSortMode === "version") {
+    if (uiState.instanceSortMode === "version") {
       const versionCompare = compareMcVersions(String(a?.mcVersion || ""), String(b?.mcVersion || ""));
       if (versionCompare !== 0) return versionCompare;
-    } else if (instanceSortMode === "loader") {
+    } else if (uiState.instanceSortMode === "loader") {
       const loaderCompare = humanizeLoader(getInstanceDisplayLoader(a)).localeCompare(humanizeLoader(getInstanceDisplayLoader(b)));
       if (loaderCompare !== 0) return loaderCompare;
     } else {
@@ -10959,34 +10496,27 @@ function renderLibrarySummaryCards(visibleItems: any[], allItems: any[], running
 function renderLibraryResultsMeta(visibleItems: any[]) {
   if (!libraryResultsMeta) return;
   const groupLabel =
-    instanceGroupMode === "none"
+    uiState.instanceGroupMode === "none"
       ? "Ungrouped"
-      : instanceGroupMode === "type"
+      : uiState.instanceGroupMode === "type"
       ? "Grouped by type"
-      : instanceGroupMode === "source"
+      : uiState.instanceGroupMode === "source"
       ? "Grouped by source"
-      : instanceGroupMode === "loader"
+      : uiState.instanceGroupMode === "loader"
       ? "Grouped by loader"
-      : instanceGroupMode === "version"
+      : uiState.instanceGroupMode === "version"
       ? "Grouped by Minecraft version"
       : "Grouped by sync state";
   const sortLabel =
-    instanceSortMode === "recent"
+    uiState.instanceSortMode === "recent"
       ? "newest first"
-      : instanceSortMode === "name"
+      : uiState.instanceSortMode === "name"
       ? "name"
-      : instanceSortMode === "version"
+      : uiState.instanceSortMode === "version"
       ? "version"
       : "loader";
   libraryResultsMeta.textContent = `${visibleItems.length} instance${visibleItems.length === 1 ? "" : "s"} shown • ${groupLabel} • Sorted by ${sortLabel}`;
 }
-
-type RunningSnapshot = {
-  count: number;
-  byId: Map<string, boolean>;
-};
-
-type InstanceLaunchVisualState = "idle" | "launching" | "running";
 
 function buildRunningSignature(instances: any[], snapshot: RunningSnapshot): string {
   if (!instances.length) return "";
@@ -11002,13 +10532,13 @@ function buildRunningSignature(instances: any[], snapshot: RunningSnapshot): str
 
 // Update topbar running pill.
 // Download progress of the launch being prepared (null when nothing is downloading).
-let launchDownloadProgress: { instanceId: string; stage: string; done: number; total: number } | null = null;
-let lastTopbarRunningCount = 0;
+uiState.launchDownloadProgress = null;
+uiState.lastTopbarRunningCount = 0;
 
 function updateTopbarRunningPill(runningCount: number) {
   if (!windowTopbarPill) return;
-  lastTopbarRunningCount = runningCount;
-  const progress = launchDownloadProgress;
+  uiState.lastTopbarRunningCount = runningCount;
+  const progress = uiState.launchDownloadProgress;
   if (progress && progress.total > 0 && progress.done < progress.total) {
     const pct = Math.floor((progress.done / progress.total) * 100);
     const stageLabel = progress.stage === "asset" ? "assets" : progress.stage === "library" ? "libraries" : "files";
@@ -11082,15 +10612,15 @@ function applyInstanceLaunchButtonState(
 }
 
 function refreshVisibleLaunchAffordances(instanceId?: string) {
-  if (activeView === "home") {
+  if (uiState.activeView === "home") {
     void renderHomeView(true);
   }
-  if (activeView !== "library") return;
-  if (librarySurface === "library") {
+  if (uiState.activeView !== "library") return;
+  if (uiState.librarySurface === "library") {
     void renderInstances();
     return;
   }
-  if (!instanceId || String(selectedInstanceId || "") === String(instanceId || "")) {
+  if (!instanceId || String(uiState.selectedInstanceId || "") === String(instanceId || "")) {
     void renderInstancePage();
   }
 }
@@ -11109,11 +10639,11 @@ async function openInstanceWorkspace(
   i: any,
   initialTab: ModalTabId = "general"
 ) {
-  modalMode = "edit";
-  editInstanceId = i.id;
+  uiState.modalMode = "edit";
+  uiState.editInstanceId = i.id;
   modalTitle.textContent = i.name ?? "Instance workspace";
-  createIncludeReleases = true;
-  createIncludeSnapshots = true;
+  uiState.createIncludeReleases = true;
+  uiState.createIncludeSnapshots = true;
   renderCreateFilterButtons();
   fillCreateVersionOptions();
   syncModalFieldsFromInstance(i);
@@ -11125,8 +10655,8 @@ async function openInstanceWorkspace(
   createSourceTechnic.toggleAttribute("disabled", true);
   createSourceATLauncher.toggleAttribute("disabled", true);
   createSourceFTB.toggleAttribute("disabled", true);
-  selectedCreateIconPath = null;
-  clearExistingIconOnSave = false;
+  uiState.selectedCreateIconPath = null;
+  uiState.clearExistingIconOnSave = false;
   instanceIconHint.textContent = "Keep existing icon unless you pick a new one.";
   setIconPreviewSource(null);
   resetSelectedIconTransform();
@@ -11147,23 +10677,23 @@ async function openInstanceWorkspace(
 // Render instances.
 async function renderInstances() {
   invalidateHomeData();
-  const generation = ++renderInstancesGeneration;
+  const generation = ++uiState.renderInstancesGeneration;
   const items = filteredInstances();
-  const highlightedId = String(selectedInstanceId || "").trim() || null;
+  const highlightedId = String(uiState.selectedInstanceId || "").trim() || null;
   const allInstances = state.instances?.instances ?? [];
   const runningSnapshot = await getRunningSnapshot(allInstances);
-  if (generation !== renderInstancesGeneration) return;
-  lastRunningSignature = buildRunningSignature(allInstances, runningSnapshot);
+  if (generation !== uiState.renderInstancesGeneration) return;
+  uiState.lastRunningSignature = buildRunningSignature(allInstances, runningSnapshot);
   updateTopbarRunningPill(runningSnapshot.count);
   renderLibrarySummaryCards(items, allInstances, runningSnapshot.count);
   renderLibraryResultsMeta(items);
 
   if (!items.length) {
-    if (generation !== renderInstancesGeneration) return;
+    if (generation !== uiState.renderInstancesGeneration) return;
     instancesGrid.innerHTML = "";
     const empty = document.createElement("div");
     empty.className = "emptyInstances";
-    const hasFilters = !!(searchInstances.value || "").trim() || instanceFilterMode !== "all";
+    const hasFilters = !!(searchInstances.value || "").trim() || uiState.instanceFilterMode !== "all";
     empty.innerHTML = `
       <strong>${hasFilters ? "No matching instances" : "No instances yet"}</strong>
       <p>${hasFilters ? "Try a different search, grouping, or filter." : "Create your first instance or import a modpack to get started."}</p>
@@ -11190,7 +10720,7 @@ async function renderInstances() {
       }
     })
   );
-  if (generation !== renderInstancesGeneration) return;
+  if (generation !== uiState.renderInstancesGeneration) return;
 
   const createInstanceCard = (i: any) => {
     const card = document.createElement("div");
@@ -11292,7 +10822,7 @@ async function renderInstances() {
         await launchForInstance(i);
       }
       await renderInstances();
-      if (selectedInstanceId === i.id && librarySurface !== "library") await renderInstancePage();
+      if (uiState.selectedInstanceId === i.id && uiState.librarySurface !== "library") await renderInstancePage();
     };
 
     const btnMore = document.createElement("button");
@@ -11317,14 +10847,14 @@ async function renderInstances() {
       const yes = await showLauncherConfirm(`Delete instance "${i.name ?? "Instance"}"?`);
       if (!yes) return;
       await backend.instancesRemove(i.id);
-      if (String(selectedInstanceId || "") === String(i.id)) {
-        selectedInstanceId = null;
-        selectedInstanceSnapshot = null;
+      if (String(uiState.selectedInstanceId || "") === String(i.id)) {
+        uiState.selectedInstanceId = null;
+        uiState.selectedInstanceSnapshot = null;
         setLibrarySurface("library");
         setView("library");
       }
-      if (String(lastLaunchedInstanceId || "") === String(i.id)) {
-        lastLaunchedInstanceId = null;
+      if (String(uiState.lastLaunchedInstanceId || "") === String(i.id)) {
+        uiState.lastLaunchedInstanceId = null;
       }
       state.instances = await backend.instancesList();
       await renderInstances();
@@ -11340,28 +10870,28 @@ async function renderInstances() {
   };
 
   const nextContent = document.createDocumentFragment();
-  if (instanceGroupMode === "none") {
+  if (uiState.instanceGroupMode === "none") {
     for (const instance of items) {
       nextContent.appendChild(createInstanceCard(instance));
     }
   } else {
     const grouped = new Map<string, any[]>();
     for (const instance of items) {
-      const label = getInstanceGroupLabel(instance, instanceGroupMode);
+      const label = getInstanceGroupLabel(instance, uiState.instanceGroupMode);
       if (!grouped.has(label)) grouped.set(label, []);
       grouped.get(label)!.push(instance);
     }
 
     const sortedGroups = Array.from(grouped.entries()).sort(([left], [right]) => {
-      if (instanceGroupMode === "type") {
+      if (uiState.instanceGroupMode === "type") {
         const order = ["Custom instances", "Modpack instances", "Imported instances"];
         return order.indexOf(left) - order.indexOf(right);
       }
-      if (instanceGroupMode === "sync") {
+      if (uiState.instanceGroupMode === "sync") {
         const order = ["Cloud sync enabled", "Local only"];
         return order.indexOf(left) - order.indexOf(right);
       }
-      if (instanceGroupMode === "version") {
+      if (uiState.instanceGroupMode === "version") {
         return compareMcVersions(left.replace("Minecraft ", ""), right.replace("Minecraft ", ""));
       }
       return left.localeCompare(right, undefined, { sensitivity: "base", numeric: true });
@@ -11395,12 +10925,12 @@ async function renderInstances() {
       nextContent.appendChild(group);
     }
   }
-  if (generation !== renderInstancesGeneration) return;
+  if (generation !== uiState.renderInstancesGeneration) return;
   instancesGrid.innerHTML = "";
   instancesGrid.appendChild(nextContent);
-  if (selectedInstanceId && librarySurface === "instance") {
+  if (uiState.selectedInstanceId && uiState.librarySurface === "instance") {
     await renderInstancePage();
-  } else if (selectedInstanceId && librarySurface === "discover") {
+  } else if (uiState.selectedInstanceId && uiState.librarySurface === "discover") {
     await renderDiscoverPage();
   }
 }
@@ -11427,8 +10957,8 @@ async function fillInstanceAccountDropdown(selectedId: string | null) {
 
 // Fill create version options.
 function fillCreateVersionOptions() {
-  const includeReleases = createIncludeReleases;
-  const includeSnapshots = createIncludeSnapshots;
+  const includeReleases = uiState.createIncludeReleases;
+  const includeSnapshots = uiState.createIncludeSnapshots;
   const current = newVersion.value;
 
   newVersion.innerHTML = "";
@@ -11451,8 +10981,8 @@ function fillCreateVersionOptions() {
 
 // Render create filter buttons.
 function renderCreateFilterButtons() {
-  createFilterReleases.classList.toggle("active", createIncludeReleases);
-  createFilterSnapshots.classList.toggle("active", createIncludeSnapshots);
+  createFilterReleases.classList.toggle("active", uiState.createIncludeReleases);
+  createFilterSnapshots.classList.toggle("active", uiState.createIncludeSnapshots);
 }
 
 // Update create loader ui.
@@ -11548,8 +11078,8 @@ async function quickLaunchLatestVanillaClient() {
 
 // Render modal instance sync toggle.
 function renderModalInstanceSyncToggle() {
-  instanceSyncEnabled.classList.toggle("active", modalInstanceSyncEnabled);
-  instanceSyncEnabled.textContent = modalInstanceSyncEnabled ? "Enabled" : "Disabled";
+  instanceSyncEnabled.classList.toggle("active", uiState.modalInstanceSyncEnabled);
+  instanceSyncEnabled.textContent = uiState.modalInstanceSyncEnabled ? "Enabled" : "Disabled";
 }
 
 function renderExternalProfileOptions(
@@ -11595,7 +11125,7 @@ async function refreshExternalProfiles(source: "modrinth" | "curseforge") {
   const result = await backend.externalProfilesList(source);
   const profiles = Array.isArray(result?.profiles) ? result.profiles : [];
   if (source === "modrinth") {
-    localModrinthProfilesCache = profiles;
+    uiState.localModrinthProfilesCache = profiles;
     renderExternalProfileOptions(
       localModrinthProfilesSelect,
       localModrinthProfilesHelp,
@@ -11607,7 +11137,7 @@ async function refreshExternalProfiles(source: "modrinth" | "curseforge") {
     btnImportLocalModrinthProfile.toggleAttribute("disabled", !profiles.length);
     return;
   }
-  localCurseForgeProfilesCache = profiles;
+  uiState.localCurseForgeProfilesCache = profiles;
   renderExternalProfileOptions(
     localCurseForgeProfilesSelect,
     localCurseForgeProfilesHelp,
@@ -11621,7 +11151,7 @@ async function refreshExternalProfiles(source: "modrinth" | "curseforge") {
 
 // Set create source.
 function setCreateSource(next: "custom" | "import" | "modrinth" | "curseforge" | "technic" | "atlauncher" | "ftb") {
-  createSource = next;
+  uiState.createSource = next;
   const isCustom = next === "custom";
   const isImport = next === "import";
   const isMarket = next === "modrinth" || next === "curseforge" || next === "technic" || next === "atlauncher" || next === "ftb";
@@ -11652,7 +11182,7 @@ function setCreateSource(next: "custom" | "import" | "modrinth" | "curseforge" |
   providerSearchInput.parentElement!.style.display = isTechnicArchiveOnly ? "none" : "";
   providerResultsLabel.style.display = isTechnicArchiveOnly ? "none" : "";
   providerSearchResults.style.display = isTechnicArchiveOnly ? "none" : "";
-  if (modalMode === "edit") modalCreate.textContent = "Save";
+  if (uiState.modalMode === "edit") modalCreate.textContent = "Save";
   else modalCreate.textContent = isCustom ? "Create" : isImport ? "Import" : "Install";
 
   if (isCustom) {
@@ -11699,7 +11229,7 @@ function setCreateSource(next: "custom" | "import" | "modrinth" | "curseforge" |
   }
   providerArchiveActions.style.display = isArchiveProvider ? "" : "none";
   if (isTechnicArchiveOnly) {
-    selectedProviderPack = null;
+    uiState.selectedProviderPack = null;
     providerSearchResults.innerHTML =
       '<div class="muted" style="font-size:12px">Technic browse is not available. Use "Import pack archive" below.</div>';
     return;
@@ -11796,10 +11326,10 @@ async function runModrinthSearch() {
 
     const btn = document.createElement("button");
     btn.className = "btn";
-    const selected = selectedModrinthPack?.projectId === h.projectId;
+    const selected = uiState.selectedModrinthPack?.projectId === h.projectId;
     btn.textContent = selected ? "Active" : "Choose";
     btn.onclick = () => {
-      selectedModrinthPack = {
+      uiState.selectedModrinthPack = {
         projectId: h.projectId,
         title: h.title,
         latestVersionId: h.latestVersionId,
@@ -11914,8 +11444,8 @@ async function runInstanceModrinthModsSearch(instanceId: string | null) {
 // Run provider search.
 async function runProviderSearch() {
   const provider =
-    createSource === "curseforge" || createSource === "technic" || createSource === "atlauncher" || createSource === "ftb"
-      ? createSource
+    uiState.createSource === "curseforge" || uiState.createSource === "technic" || uiState.createSource === "atlauncher" || uiState.createSource === "ftb"
+      ? uiState.createSource
       : "curseforge";
   const q = String(providerSearchInput.value || "").trim();
   const isPopular = !q;
@@ -11995,10 +11525,10 @@ async function runProviderSearch() {
 
     const btn = document.createElement("button");
     btn.className = "btn";
-    const selected = selectedProviderPack?.id === h.id;
+    const selected = uiState.selectedProviderPack?.id === h.id;
     btn.textContent = selected ? "Active" : "Choose";
     btn.onclick = () => {
-      selectedProviderPack = { id: h.id, name: h.name, iconUrl: h.iconUrl || null };
+      uiState.selectedProviderPack = { id: h.id, name: h.name, iconUrl: h.iconUrl || null };
       void runProviderSearch();
     };
     row.appendChild(btn);
@@ -12009,8 +11539,8 @@ async function runProviderSearch() {
 
 // ---------------- Data refresh ----------------
 function queueDeferredStartupWork() {
-  if (startupDeferredWorkScheduled) return;
-  startupDeferredWorkScheduled = true;
+  if (uiState.startupDeferredWorkScheduled) return;
+  uiState.startupDeferredWorkScheduled = true;
 
   scheduleDeferredStartupTask("subscription refresh", async () => {
     await refreshLauncherSubscription();
@@ -12042,15 +11572,15 @@ function queueDeferredStartupWork() {
     ensureCloudSyncTimer();
   }, 40);
 
-  if (!preflightState) {
+  if (!uiState.preflightState) {
     scheduleDeferredStartupTask("preflight", async () => {
-      preflightState = await backend.preflightRun();
-      appendLog(`[preflight] ${preflightSummaryText(preflightState)}`);
+      uiState.preflightState = await backend.preflightRun();
+      appendLog(`[preflight] ${preflightSummaryText(uiState.preflightState)}`);
     }, 260);
   }
 
-  if (!hasAutoCheckedUpdates) {
-    hasAutoCheckedUpdates = true;
+  if (!uiState.hasAutoCheckedUpdates) {
+    uiState.hasAutoCheckedUpdates = true;
     scheduleDeferredStartupTask("update check", async () => {
       await backend.updaterCheck();
     }, 320);
@@ -12063,7 +11593,7 @@ function queueDeferredStartupWork() {
     }, 420);
   }
 
-  if (activeView === "capes") {
+  if (uiState.activeView === "capes") {
     scheduleDeferredStartupTask("capes view", async () => {
       await renderCapesView(false);
     }, 120);
@@ -12119,14 +11649,14 @@ async function refreshAll() {
     (async () => {
       try {
         const remoteSyncState = await backend.cloudSyncGetState();
-        cloudSyncState = {
+        uiState.cloudSyncState = {
           lastSyncedAt: remoteSyncState?.lastSyncedAt ?? null,
           lastStatus: remoteSyncState?.lastStatus ?? "idle",
           lastError: remoteSyncState?.lastError ?? null,
           lastRemoteRevision: remoteSyncState?.lastRemoteRevision ?? null
         };
       } catch {
-        cloudSyncState = {
+        uiState.cloudSyncState = {
           lastSyncedAt: null,
           lastStatus: "error",
           lastError: "Could not load cloud sync state.",
@@ -12147,16 +11677,16 @@ async function refreshAll() {
     })(),
     (async () => {
       try {
-        updaterState = await backend.updaterGetState();
+        uiState.updaterState = await backend.updaterGetState();
       } catch (err: any) {
         appendLog(`[startup] updaterGetState failed: ${String(err?.message ?? err)}`);
       }
     })(),
     (async () => {
       try {
-        preflightState = await backend.preflightGetLast();
+        uiState.preflightState = await backend.preflightGetLast();
       } catch (err: any) {
-        preflightState = null;
+        uiState.preflightState = null;
         appendLog(`[startup] preflightGetLast failed: ${String(err?.message ?? err)}`);
       }
     })()
@@ -12207,7 +11737,7 @@ async function bootLauncher() {
 }
 
 sidebarSponsoredCta.onclick = () => {
-  const target = String(sponsoredCurrentLink || "").trim();
+  const target = String(uiState.sponsoredCurrentLink || "").trim();
   if (!target) return;
   void guarded(async () => {
     const ok = await backend.externalOpen(target);
@@ -12216,8 +11746,8 @@ sidebarSponsoredCta.onclick = () => {
       return;
     }
     appendLog(`[sponsored] Opened: ${target}`);
-    if (hasAdMeasurementConsent() && sponsoredCurrentEntry?.id) {
-      void postLauncherAdEvent("click", sponsoredCurrentEntry.id);
+    if (hasAdMeasurementConsent() && uiState.sponsoredCurrentEntry?.id) {
+      void postLauncherAdEvent("click", uiState.sponsoredCurrentEntry.id);
     }
   });
 };
@@ -12286,18 +11816,18 @@ accountAdd.onclick = () =>
 
 searchInstances.oninput = () => renderInstances();
 sortInstances.onchange = () => {
-  instanceSortMode = (sortInstances.value || "recent") as InstanceSortMode;
-  saveUiPreferences({ librarySortMode: instanceSortMode });
+  uiState.instanceSortMode = (sortInstances.value || "recent") as InstanceSortMode;
+  saveUiPreferences({ librarySortMode: uiState.instanceSortMode });
   void renderInstances();
 };
 groupInstances.onchange = () => {
-  instanceGroupMode = (groupInstances.value || "type") as InstanceGroupMode;
-  saveUiPreferences({ libraryGroupMode: instanceGroupMode });
+  uiState.instanceGroupMode = (groupInstances.value || "type") as InstanceGroupMode;
+  saveUiPreferences({ libraryGroupMode: uiState.instanceGroupMode });
   void renderInstances();
 };
 filterInstances.onchange = () => {
-  instanceFilterMode = (filterInstances.value || "all") as InstanceFilterMode;
-  saveUiPreferences({ libraryFilterMode: instanceFilterMode });
+  uiState.instanceFilterMode = (filterInstances.value || "all") as InstanceFilterMode;
+  saveUiPreferences({ libraryFilterMode: uiState.instanceFilterMode });
   void renderInstances();
 };
 instanceBackBtn.onclick = () => {
@@ -12334,100 +11864,100 @@ instanceWorldsSearch.oninput = () => {
 instanceLogsSearch.oninput = () => renderSessionLogs();
 instanceFilterAll.onclick = () => {
   setInstanceContentFilter("all");
-  saveUiPreferences({ instanceContentFilter });
+  saveUiPreferences({ instanceContentFilter: uiState.instanceContentFilter });
   const inst = getSelectedInstance();
   if (inst) void renderInstanceInstalledList(inst.id);
 };
 instanceFilterMods.onclick = () => {
   setInstanceContentFilter("mods");
-  saveUiPreferences({ instanceContentFilter });
+  saveUiPreferences({ instanceContentFilter: uiState.instanceContentFilter });
   const inst = getSelectedInstance();
   if (inst) void renderInstanceInstalledList(inst.id);
 };
 instanceFilterResourcepacks.onclick = () => {
   setInstanceContentFilter("resourcepacks");
-  saveUiPreferences({ instanceContentFilter });
+  saveUiPreferences({ instanceContentFilter: uiState.instanceContentFilter });
   const inst = getSelectedInstance();
   if (inst) void renderInstanceInstalledList(inst.id);
 };
 instanceFilterShaderpacks.onclick = () => {
   setInstanceContentFilter("shaderpacks");
-  saveUiPreferences({ instanceContentFilter });
+  saveUiPreferences({ instanceContentFilter: uiState.instanceContentFilter });
   const inst = getSelectedInstance();
   if (inst) void renderInstanceInstalledList(inst.id);
 };
 instanceFilterUpdates.onclick = () => {
   setInstanceContentFilter("updates");
-  saveUiPreferences({ instanceContentFilter });
+  saveUiPreferences({ instanceContentFilter: uiState.instanceContentFilter });
   const inst = getSelectedInstance();
   if (inst) void renderInstanceInstalledList(inst.id);
 };
 instanceWorldsFilterAll.onclick = () => {
   setInstanceWorldsFilter("all");
-  saveUiPreferences({ instanceWorldsFilter });
+  saveUiPreferences({ instanceWorldsFilter: uiState.instanceWorldsFilter });
   const inst = getSelectedInstance();
   if (inst) void renderInstanceWorldsPage(inst);
 };
 instanceWorldsFilterSingle.onclick = () => {
   setInstanceWorldsFilter("singleplayer");
-  saveUiPreferences({ instanceWorldsFilter });
+  saveUiPreferences({ instanceWorldsFilter: uiState.instanceWorldsFilter });
   const inst = getSelectedInstance();
   if (inst) void renderInstanceWorldsPage(inst);
 };
 instanceWorldsFilterServers.onclick = () => {
   setInstanceWorldsFilter("servers");
-  saveUiPreferences({ instanceWorldsFilter });
+  saveUiPreferences({ instanceWorldsFilter: uiState.instanceWorldsFilter });
   const inst = getSelectedInstance();
   if (inst) void renderInstanceWorldsPage(inst);
 };
 instanceLogLevelAll.onclick = () => {
   setLogFilterMode("all");
-  saveUiPreferences({ logFilterMode });
+  saveUiPreferences({ logFilterMode: uiState.logFilterMode });
   renderSessionLogs();
 };
 instanceLogLevelInfo.onclick = () => {
   setLogFilterMode("info");
-  saveUiPreferences({ logFilterMode });
+  saveUiPreferences({ logFilterMode: uiState.logFilterMode });
   renderSessionLogs();
 };
 instanceLogLevelWarn.onclick = () => {
   setLogFilterMode("warn");
-  saveUiPreferences({ logFilterMode });
+  saveUiPreferences({ logFilterMode: uiState.logFilterMode });
   renderSessionLogs();
 };
 instanceLogLevelError.onclick = () => {
   setLogFilterMode("error");
-  saveUiPreferences({ logFilterMode });
+  saveUiPreferences({ logFilterMode: uiState.logFilterMode });
   renderSessionLogs();
 };
 instanceLogLevelDebug.onclick = () => {
   setLogFilterMode("debug");
-  saveUiPreferences({ logFilterMode });
+  saveUiPreferences({ logFilterMode: uiState.logFilterMode });
   renderSessionLogs();
 };
 discoverKindMods.onclick = () => {
   setDiscoverKind("mods");
-  saveUiPreferences({ discoverKind, discoverCategory });
+  saveUiPreferences({ discoverKind: uiState.discoverKind, discoverCategory: uiState.discoverCategory });
   resetDiscoverPaging();
   void renderDiscoverPage();
 };
 discoverKindResourcepacks.onclick = () => {
   setDiscoverKind("resourcepacks");
-  discoverPlatform = "modrinth";
-  saveUiPreferences({ discoverKind, discoverPlatform, discoverCategory });
+  uiState.discoverPlatform = "modrinth";
+  saveUiPreferences({ discoverKind: uiState.discoverKind, discoverPlatform: uiState.discoverPlatform, discoverCategory: uiState.discoverCategory });
   resetDiscoverPaging();
   void renderDiscoverPage();
 };
 discoverKindShaderpacks.onclick = () => {
   setDiscoverKind("shaderpacks");
-  discoverPlatform = "modrinth";
-  saveUiPreferences({ discoverKind, discoverPlatform, discoverCategory });
+  uiState.discoverPlatform = "modrinth";
+  saveUiPreferences({ discoverKind: uiState.discoverKind, discoverPlatform: uiState.discoverPlatform, discoverCategory: uiState.discoverCategory });
   resetDiscoverPaging();
   void renderDiscoverPage();
 };
 discoverPlatformSelect.onchange = () => {
-  discoverPlatform = (discoverPlatformSelect.value || "all") as DiscoverPlatform;
-  saveUiPreferences({ discoverPlatform });
+  uiState.discoverPlatform = (discoverPlatformSelect.value || "all") as DiscoverPlatform;
+  saveUiPreferences({ discoverPlatform: uiState.discoverPlatform });
   resetDiscoverPaging();
   void renderDiscoverPage();
 };
@@ -12445,33 +11975,33 @@ discoverSearchInput.oninput = () => {
   }, 180);
 };
 discoverSortSelect.onchange = () => {
-  discoverSortMode = (discoverSortSelect.value || "relevance") as DiscoverSortMode;
-  saveUiPreferences({ discoverSortMode });
+  uiState.discoverSortMode = (discoverSortSelect.value || "relevance") as DiscoverSortMode;
+  saveUiPreferences({ discoverSortMode: uiState.discoverSortMode });
   resetDiscoverPaging();
   void renderDiscoverPage();
 };
 discoverPageSizeSelect.onchange = () => {
-  discoverPageSize = Math.max(20, Math.min(30, Number(discoverPageSizeSelect.value || 20))) || 20;
-  saveUiPreferences({ discoverPageSize });
+  uiState.discoverPageSize = Math.max(20, Math.min(30, Number(discoverPageSizeSelect.value || 20))) || 20;
+  saveUiPreferences({ discoverPageSize: uiState.discoverPageSize });
   resetDiscoverPaging();
   void renderDiscoverPage();
 };
 discoverHideInstalled.onchange = () => {
-  discoverHideInstalledState = discoverHideInstalled.checked;
-  saveUiPreferences({ discoverHideInstalled: discoverHideInstalledState });
+  uiState.discoverHideInstalledState = discoverHideInstalled.checked;
+  saveUiPreferences({ discoverHideInstalled: uiState.discoverHideInstalledState });
   void renderDiscoverPage();
 };
 discoverVersionSelect.onchange = () => {
-  discoverVersionFilter = String(discoverVersionSelect.value || "");
-  saveUiPreferences({ discoverVersionFilter });
+  uiState.discoverVersionFilter = String(discoverVersionSelect.value || "");
+  saveUiPreferences({ discoverVersionFilter: uiState.discoverVersionFilter });
   resetDiscoverPaging();
   void renderDiscoverPage();
 };
 discoverLoaderSelect.onchange = () => {
-  discoverLoaderFilter = DISCOVER_LOADER_FILTER_SET.has(discoverLoaderSelect.value as DiscoverLoaderFilter)
+  uiState.discoverLoaderFilter = DISCOVER_LOADER_FILTER_SET.has(discoverLoaderSelect.value as DiscoverLoaderFilter)
     ? (discoverLoaderSelect.value as DiscoverLoaderFilter)
     : "";
-  saveUiPreferences({ discoverLoaderFilter });
+  saveUiPreferences({ discoverLoaderFilter: uiState.discoverLoaderFilter });
   resetDiscoverPaging();
   void renderDiscoverPage();
 };
@@ -12500,8 +12030,8 @@ instanceAddServerBtn.onclick = () => {
 };
 // Create modal filters never allow both release/snapshot toggles to be off.
 createFilterReleases.onclick = () => {
-  createIncludeReleases = !createIncludeReleases;
-  if (!createIncludeReleases && !createIncludeSnapshots) createIncludeSnapshots = true;
+  uiState.createIncludeReleases = !uiState.createIncludeReleases;
+  if (!uiState.createIncludeReleases && !uiState.createIncludeSnapshots) uiState.createIncludeSnapshots = true;
   renderCreateFilterButtons();
   fillCreateVersionOptions();
   void refreshPresetDropdownAvailability(
@@ -12511,8 +12041,8 @@ createFilterReleases.onclick = () => {
   );
 };
 createFilterSnapshots.onclick = () => {
-  createIncludeSnapshots = !createIncludeSnapshots;
-  if (!createIncludeReleases && !createIncludeSnapshots) createIncludeReleases = true;
+  uiState.createIncludeSnapshots = !uiState.createIncludeSnapshots;
+  if (!uiState.createIncludeReleases && !uiState.createIncludeSnapshots) uiState.createIncludeReleases = true;
   renderCreateFilterButtons();
   fillCreateVersionOptions();
   void refreshPresetDropdownAvailability(
@@ -12538,7 +12068,7 @@ newVersion.onchange = () => {
   );
 };
 instanceSyncEnabled.onclick = () => {
-  modalInstanceSyncEnabled = !modalInstanceSyncEnabled;
+  uiState.modalInstanceSyncEnabled = !uiState.modalInstanceSyncEnabled;
   renderModalInstanceSyncToggle();
 };
 createSourceCustom.onclick = () => setCreateSource("custom");
@@ -12572,25 +12102,25 @@ modrinthSearchInput.onkeydown = (e) => {
 };
 instanceModrinthSearchBtn.onclick = () =>
   guarded(async () => {
-    await runInstanceModrinthModsSearch(editInstanceId);
+    await runInstanceModrinthModsSearch(uiState.editInstanceId);
   });
 instanceModrinthSearchInput.onkeydown = (e) => {
   if (e.key !== "Enter") return;
   e.preventDefault();
-  void guarded(async () => runInstanceModrinthModsSearch(editInstanceId));
+  void guarded(async () => runInstanceModrinthModsSearch(uiState.editInstanceId));
 };
 instanceContentSearchBtn.onclick = () =>
   guarded(async () => {
-    await runInstanceModrinthContentSearch(editInstanceId);
+    await runInstanceModrinthContentSearch(uiState.editInstanceId);
   });
 instanceContentSearchInput.onkeydown = (e) => {
   if (e.key !== "Enter") return;
   e.preventDefault();
-  void guarded(async () => runInstanceModrinthContentSearch(editInstanceId));
+  void guarded(async () => runInstanceModrinthContentSearch(uiState.editInstanceId));
 };
 instanceContentSearchKind.onchange = () =>
   void guarded(async () => {
-    await runInstanceModrinthContentSearch(editInstanceId);
+    await runInstanceModrinthContentSearch(uiState.editInstanceId);
   });
 btnProviderSearch.onclick = () =>
   guarded(async () => {
@@ -12614,10 +12144,10 @@ btnCreateImportNow.onclick = () =>
       if (res.instance?.id) {
         await backend.instancesUpdate(res.instance.id, buildInstanceOriginPatch("imported", "archive", "Imported archive"));
       }
-      if (selectedCreateIconPath && res.instance?.id) {
+      if (uiState.selectedCreateIconPath && res.instance?.id) {
         update?.("Applying icon...");
         try {
-          await backend.instancesSetIconFromFile(res.instance.id, selectedCreateIconPath, getSelectedIconTransformPayload());
+          await backend.instancesSetIconFromFile(res.instance.id, uiState.selectedCreateIconPath, getSelectedIconTransformPayload());
         } catch (err: any) {
           appendLog(`[icon] Failed applying selected icon: ${String(err?.message ?? err)}`);
         }
@@ -12633,8 +12163,8 @@ btnProviderImportArchive.onclick = () =>
   guarded(async () => {
     // Provider archive import path (CurseForge/Technic/ATLauncher/FTB).
     const provider =
-      createSource === "curseforge" || createSource === "technic" || createSource === "atlauncher" || createSource === "ftb"
-        ? createSource
+      uiState.createSource === "curseforge" || uiState.createSource === "technic" || uiState.createSource === "atlauncher" || uiState.createSource === "ftb"
+        ? uiState.createSource
         : "auto";
     const res = await backend.packArchiveImport({
       provider,
@@ -12656,26 +12186,26 @@ btnProviderImportArchive.onclick = () =>
         )
       );
       // Prefer user-selected icon override; fallback to provider icon/fallback badge.
-      if (selectedCreateIconPath) {
+      if (uiState.selectedCreateIconPath) {
         try {
           await backend.instancesSetIconFromFile(
             res.result.instance.id,
-            selectedCreateIconPath,
+            uiState.selectedCreateIconPath,
             getSelectedIconTransformPayload()
           );
         } catch (err: any) {
           appendLog(`[icon] Failed applying selected icon: ${String(err?.message ?? err)}`);
         }
-      } else if (selectedProviderPack?.iconUrl) {
+      } else if (uiState.selectedProviderPack?.iconUrl) {
         try {
-          await backend.instancesSetIconFromUrl(res.result.instance.id, selectedProviderPack.iconUrl);
+          await backend.instancesSetIconFromUrl(res.result.instance.id, uiState.selectedProviderPack.iconUrl);
         } catch {
-          await backend.instancesSetIconFallback(res.result.instance.id, selectedProviderPack.name || "Pack", "blue");
+          await backend.instancesSetIconFallback(res.result.instance.id, uiState.selectedProviderPack.name || "Pack", "blue");
         }
       } else {
         await backend.instancesSetIconFallback(
           res.result.instance.id,
-          selectedProviderPack?.name || res.result.instance?.name || "Pack",
+          uiState.selectedProviderPack?.name || res.result.instance?.name || "Pack",
           "blue"
         );
       }
@@ -12715,12 +12245,12 @@ async function importSelectedExternalProfile(source: "modrinth" | "curseforge") 
           buildInstanceOriginPatch("imported", source, source === "modrinth" ? "Modrinth profile" : "CurseForge profile")
         );
       }
-      if (selectedCreateIconPath && res.instance?.id) {
+      if (uiState.selectedCreateIconPath && res.instance?.id) {
         update?.("Applying icon...");
         try {
           await backend.instancesSetIconFromFile(
             res.instance.id,
-            selectedCreateIconPath,
+            uiState.selectedCreateIconPath,
             getSelectedIconTransformPayload()
           );
         } catch (err: any) {
@@ -12759,9 +12289,9 @@ btnImportLocalCurseForgeProfile.onclick = () =>
   });
 btnImportInstanceArchiveIntoCurrent.onclick = () =>
   guarded(async () => {
-    if (!editInstanceId) return;
+    if (!uiState.editInstanceId) return;
     await withModalProgress("Importing into instance", "Selecting archive...", async (update) => {
-      const res = await backend.instancesImportInto(editInstanceId);
+      const res = await backend.instancesImportInto(uiState.editInstanceId);
       if (!res.ok || res.canceled) return;
       update?.("Refreshing current instance...");
       await refreshEditedInstanceWorkspace("installed");
@@ -12781,9 +12311,9 @@ btnImportInstanceArchiveIntoCurrent.onclick = () =>
   });
 btnImportPackArchiveIntoCurrent.onclick = () =>
   guarded(async () => {
-    if (!editInstanceId) return;
+    if (!uiState.editInstanceId) return;
     await withModalProgress("Applying pack archive", "Selecting archive...", async (update) => {
-      const res = await backend.packArchiveApplyToInstance(editInstanceId, { provider: "auto" });
+      const res = await backend.packArchiveApplyToInstance(uiState.editInstanceId, { provider: "auto" });
       if (!res.ok || res.canceled) return;
       update?.("Refreshing current instance...");
       await refreshEditedInstanceWorkspace("installed");
@@ -12796,14 +12326,14 @@ btnPickInstanceIcon.onclick = () =>
   guarded(async () => {
     const picked = await backend.instancesPickIcon();
     if (!picked) return;
-    selectedCreateIconPath = picked;
-    clearExistingIconOnSave = false;
+    uiState.selectedCreateIconPath = picked;
+    uiState.clearExistingIconOnSave = false;
     instanceIconHint.textContent = "Custom icon selected.";
-    setIconPreviewSource(selectedCreateIconPath);
+    setIconPreviewSource(uiState.selectedCreateIconPath);
   });
 btnClearInstanceIcon.onclick = () => {
-  selectedCreateIconPath = null;
-  clearExistingIconOnSave = true;
+  uiState.selectedCreateIconPath = null;
+  uiState.clearExistingIconOnSave = true;
   instanceIconHint.textContent = "Icon will be cleared on save.";
   setIconPreviewSource(null);
 };
@@ -12811,58 +12341,58 @@ btnResetInstanceIconTransform.onclick = () => {
   resetSelectedIconTransform();
 };
 instanceIconScale.oninput = () => {
-  selectedIconScalePct = Number(instanceIconScale.value || 100);
+  uiState.selectedIconScalePct = Number(instanceIconScale.value || 100);
   renderIconTransformUi();
 };
 instanceIconOffsetX.oninput = () => {
-  selectedIconOffsetXPct = Number(instanceIconOffsetX.value || 0);
+  uiState.selectedIconOffsetXPct = Number(instanceIconOffsetX.value || 0);
   renderIconTransformUi();
 };
 instanceIconOffsetY.oninput = () => {
-  selectedIconOffsetYPct = Number(instanceIconOffsetY.value || 0);
+  uiState.selectedIconOffsetYPct = Number(instanceIconOffsetY.value || 0);
   renderIconTransformUi();
 };
 instanceIconPreviewFrame.onmousedown = (ev: MouseEvent) => {
-  if (!selectedCreateIconPath || ev.button !== 0) return;
-  iconPreviewDragging = true;
-  iconPreviewDragStartX = ev.clientX;
-  iconPreviewDragStartY = ev.clientY;
-  iconPreviewDragOriginX = selectedIconOffsetXPct;
-  iconPreviewDragOriginY = selectedIconOffsetYPct;
+  if (!uiState.selectedCreateIconPath || ev.button !== 0) return;
+  uiState.iconPreviewDragging = true;
+  uiState.iconPreviewDragStartX = ev.clientX;
+  uiState.iconPreviewDragStartY = ev.clientY;
+  uiState.iconPreviewDragOriginX = uiState.selectedIconOffsetXPct;
+  uiState.iconPreviewDragOriginY = uiState.selectedIconOffsetYPct;
   const layout = getIconPreviewLayout();
-  iconPreviewDragMaxShiftX = layout.maxShiftX;
-  iconPreviewDragMaxShiftY = layout.maxShiftY;
+  uiState.iconPreviewDragMaxShiftX = layout.maxShiftX;
+  uiState.iconPreviewDragMaxShiftY = layout.maxShiftY;
   (instanceIconPreviewFrame as HTMLElement).style.cursor = "grabbing";
   ev.preventDefault();
 };
 window.addEventListener("mousemove", (ev) => {
-  if (!iconPreviewDragging) return;
+  if (!uiState.iconPreviewDragging) return;
   // Convert drag delta into percentage offsets so transform is resolution-independent.
-  const dx = ev.clientX - iconPreviewDragStartX;
-  const dy = ev.clientY - iconPreviewDragStartY;
+  const dx = ev.clientX - uiState.iconPreviewDragStartX;
+  const dy = ev.clientY - uiState.iconPreviewDragStartY;
   const nextX =
-    iconPreviewDragMaxShiftX > 0
-      ? iconPreviewDragOriginX + (dx / iconPreviewDragMaxShiftX) * 100
-      : iconPreviewDragOriginX;
+    uiState.iconPreviewDragMaxShiftX > 0
+      ? uiState.iconPreviewDragOriginX + (dx / uiState.iconPreviewDragMaxShiftX) * 100
+      : uiState.iconPreviewDragOriginX;
   const nextY =
-    iconPreviewDragMaxShiftY > 0
-      ? iconPreviewDragOriginY + (dy / iconPreviewDragMaxShiftY) * 100
-      : iconPreviewDragOriginY;
-  selectedIconOffsetXPct = Math.max(-100, Math.min(100, Math.round(nextX)));
-  selectedIconOffsetYPct = Math.max(-100, Math.min(100, Math.round(nextY)));
+    uiState.iconPreviewDragMaxShiftY > 0
+      ? uiState.iconPreviewDragOriginY + (dy / uiState.iconPreviewDragMaxShiftY) * 100
+      : uiState.iconPreviewDragOriginY;
+  uiState.selectedIconOffsetXPct = Math.max(-100, Math.min(100, Math.round(nextX)));
+  uiState.selectedIconOffsetYPct = Math.max(-100, Math.min(100, Math.round(nextY)));
   renderIconTransformUi();
 });
 window.addEventListener("mouseup", () => {
-  if (!iconPreviewDragging) return;
-  iconPreviewDragging = false;
+  if (!uiState.iconPreviewDragging) return;
+  uiState.iconPreviewDragging = false;
   (instanceIconPreviewFrame as HTMLElement).style.cursor = "grab";
 });
 instanceIconPreviewFrame.onwheel = (ev: WheelEvent) => {
-  if (!selectedCreateIconPath) return;
+  if (!uiState.selectedCreateIconPath) return;
   // Zoom in/out preview to compose icon crop before save.
   ev.preventDefault();
   const delta = ev.deltaY < 0 ? 4 : -4;
-  selectedIconScalePct = Math.max(50, Math.min(250, selectedIconScalePct + delta));
+  uiState.selectedIconScalePct = Math.max(50, Math.min(250, uiState.selectedIconScalePct + delta));
   renderIconTransformUi();
 };
 
@@ -12870,15 +12400,15 @@ async function openCreateInstanceModal(
   initialSource: "custom" | "import" | "modrinth" | "curseforge" | "technic" | "atlauncher" | "ftb" = "custom",
   initialStage: CreateFlowStage = "select"
 ) {
-  modalMode = "create";
-  editInstanceId = null;
-  editServerId = null;
+  uiState.modalMode = "create";
+  uiState.editInstanceId = null;
+  uiState.editServerId = null;
   modalTitle.textContent = "Create an instance";
   newName.value = "";
   newMem.value = String(getSettings().defaultMemoryMb ?? 4096);
   fillInstancePresetDropdown("none", "fabric", "");
-  createIncludeReleases = true;
-  createIncludeSnapshots = false;
+  uiState.createIncludeReleases = true;
+  uiState.createIncludeSnapshots = false;
   renderCreateFilterButtons();
   fillCreateVersionOptions();
   createLoaderType.value = "vanilla";
@@ -12886,12 +12416,12 @@ async function openCreateInstanceModal(
   updateCreateLoaderUi();
   await refreshPresetDropdownAvailability("none", "vanilla", newVersion.value || "");
   setCreateSource("custom");
-  selectedModrinthPack = null;
-  selectedProviderPack = null;
-  modalInstanceSyncEnabled = true;
+  uiState.selectedModrinthPack = null;
+  uiState.selectedProviderPack = null;
+  uiState.modalInstanceSyncEnabled = true;
   renderModalInstanceSyncToggle();
-  selectedCreateIconPath = null;
-  clearExistingIconOnSave = false;
+  uiState.selectedCreateIconPath = null;
+  uiState.clearExistingIconOnSave = false;
   resetSelectedIconTransform();
   instanceIconHint.textContent = "No custom icon selected.";
   setIconPreviewSource(null);
@@ -12933,9 +12463,9 @@ modalCancel.onclick = closeModal;
 
 modalCreate.onclick = () =>
   guarded(async () => {
-    if (modalMode === "create") {
+    if (uiState.modalMode === "create") {
       // Source-specific create flow.
-      if (createSource === "import") {
+      if (uiState.createSource === "import") {
         await withModalProgress("Importing modpack", "Selecting archive...", async (update) => {
           const res = await backend.instancesImport();
           if (!res.ok || res.canceled) return;
@@ -12946,12 +12476,12 @@ modalCreate.onclick = () =>
           if (res.instance?.id) {
             await backend.instancesUpdate(res.instance.id, buildInstanceOriginPatch("imported", "archive", "Imported archive"));
           }
-          if (selectedCreateIconPath && res.instance?.id) {
+          if (uiState.selectedCreateIconPath && res.instance?.id) {
             update?.("Applying icon...");
             try {
               await backend.instancesSetIconFromFile(
                 res.instance.id,
-                selectedCreateIconPath,
+                uiState.selectedCreateIconPath,
                 getSelectedIconTransformPayload()
               );
             } catch (err: any) {
@@ -12968,29 +12498,29 @@ modalCreate.onclick = () =>
       }
 
       if (
-        createSource === "modrinth" ||
-        createSource === "curseforge" ||
-        createSource === "technic" ||
-        createSource === "atlauncher" ||
-        createSource === "ftb"
+        uiState.createSource === "modrinth" ||
+        uiState.createSource === "curseforge" ||
+        uiState.createSource === "technic" ||
+        uiState.createSource === "atlauncher" ||
+        uiState.createSource === "ftb"
       ) {
-        if (createSource !== "modrinth") {
-          if (!selectedProviderPack?.id) {
+        if (uiState.createSource !== "modrinth") {
+          if (!uiState.selectedProviderPack?.id) {
             alert("Select a pack from search results first.");
             return;
           }
-          if (createSource === "technic") {
+          if (uiState.createSource === "technic") {
             alert(
-              `${createSource.toUpperCase()} direct install is not available in this build.\nUse "Import pack archive" below to install from a local provider export.`
+              `${uiState.createSource.toUpperCase()} direct install is not available in this build.\nUse "Import pack archive" below to install from a local provider export.`
             );
             return;
           }
           closeModal();
           const installed = await runTrackedInstall(
-            `Installing ${selectedProviderPack.name}`,
+            `Installing ${uiState.selectedProviderPack.name}`,
             async (update) => {
               update("Creating instance");
-              const installed = await backend.providerPacksInstall(createSource, selectedProviderPack.id, {
+              const installed = await backend.providerPacksInstall(uiState.createSource, uiState.selectedProviderPack.id, {
                 name: newName.value?.trim() || undefined,
                 accountId: instanceAccount.value || null,
                 memoryMb: Number(newMem.value || 6144)
@@ -13006,27 +12536,27 @@ modalCreate.onclick = () =>
               if (installed?.instance?.id) {
                 await backend.instancesUpdate(
                   installed.instance.id,
-                  buildInstanceOriginPatch("modpack", createSource, titleCaseWords(createSource))
+                  buildInstanceOriginPatch("modpack", uiState.createSource, titleCaseWords(uiState.createSource))
                 );
                 update("Applying icon");
-                if (selectedCreateIconPath) {
+                if (uiState.selectedCreateIconPath) {
                   try {
                     await backend.instancesSetIconFromFile(
                       installed.instance.id,
-                      selectedCreateIconPath,
+                      uiState.selectedCreateIconPath,
                       getSelectedIconTransformPayload()
                     );
                   } catch (err: any) {
                     appendLog(`[icon] Failed applying selected icon: ${String(err?.message ?? err)}`);
                   }
-                } else if (selectedProviderPack?.iconUrl) {
+                } else if (uiState.selectedProviderPack?.iconUrl) {
                   try {
-                    await backend.instancesSetIconFromUrl(installed.instance.id, selectedProviderPack.iconUrl);
+                    await backend.instancesSetIconFromUrl(installed.instance.id, uiState.selectedProviderPack.iconUrl);
                   } catch {
-                    await backend.instancesSetIconFallback(installed.instance.id, selectedProviderPack.name || "Pack", "blue");
+                    await backend.instancesSetIconFallback(installed.instance.id, uiState.selectedProviderPack.name || "Pack", "blue");
                   }
                 } else {
-                  await backend.instancesSetIconFallback(installed.instance.id, selectedProviderPack.name || "Pack", "blue");
+                  await backend.instancesSetIconFallback(installed.instance.id, uiState.selectedProviderPack.name || "Pack", "blue");
                 }
               }
               update("Refreshing library");
@@ -13035,23 +12565,23 @@ modalCreate.onclick = () =>
           );
           state.instances = await backend.instancesList();
           await renderInstances();
-          appendLog(`[provider] Installed ${createSource} pack "${installed.instance?.name}" (${(installed.notes || []).join(" | ")})`);
+          appendLog(`[provider] Installed ${uiState.createSource} pack "${installed.instance?.name}" (${(installed.notes || []).join(" | ")})`);
           return;
         }
         // Modrinth catalog install flow.
-        if (!selectedModrinthPack) {
+        if (!uiState.selectedModrinthPack) {
           alert("Select a Modrinth pack first.");
           return;
         }
         closeModal();
         const res = await runTrackedInstall(
-          `Installing ${selectedModrinthPack.title}`,
+          `Installing ${uiState.selectedModrinthPack.title}`,
           async (update) => {
             update("Creating instance");
             const res = await backend.modrinthPacksInstall({
-              projectId: selectedModrinthPack.projectId,
-              versionId: selectedModrinthPack.latestVersionId || undefined,
-              nameOverride: newName.value?.trim() || selectedModrinthPack.title,
+              projectId: uiState.selectedModrinthPack.projectId,
+              versionId: uiState.selectedModrinthPack.latestVersionId || undefined,
+              nameOverride: newName.value?.trim() || uiState.selectedModrinthPack.title,
               accountId: instanceAccount.value || null,
               memoryMb: Number(newMem.value || 6144)
             });
@@ -13062,25 +12592,25 @@ modalCreate.onclick = () =>
             if (res.instance?.id) {
               await backend.instancesUpdate(res.instance.id, buildInstanceOriginPatch("modpack", "modrinth", "Modrinth"));
               update("Applying icon");
-              if (selectedCreateIconPath) {
+              if (uiState.selectedCreateIconPath) {
                 try {
                   await backend.instancesSetIconFromFile(
                     res.instance.id,
-                    selectedCreateIconPath,
+                    uiState.selectedCreateIconPath,
                     getSelectedIconTransformPayload()
                   );
                 } catch (err: any) {
                   appendLog(`[icon] Failed applying selected icon: ${String(err?.message ?? err)}`);
                 }
-              } else if (selectedModrinthPack.iconUrl) {
+              } else if (uiState.selectedModrinthPack.iconUrl) {
                 try {
-                  await backend.instancesSetIconFromUrl(res.instance.id, selectedModrinthPack.iconUrl);
+                  await backend.instancesSetIconFromUrl(res.instance.id, uiState.selectedModrinthPack.iconUrl);
                 } catch (err: any) {
                   appendLog(`[icon] Failed downloading pack icon: ${String(err?.message ?? err)}`);
-                  await backend.instancesSetIconFallback(res.instance.id, selectedModrinthPack.title, "blue");
+                  await backend.instancesSetIconFallback(res.instance.id, uiState.selectedModrinthPack.title, "blue");
                 }
               } else {
-                await backend.instancesSetIconFallback(res.instance.id, selectedModrinthPack.title, "blue");
+                await backend.instancesSetIconFallback(res.instance.id, uiState.selectedModrinthPack.title, "blue");
               }
             }
             update("Refreshing library");
@@ -13090,7 +12620,7 @@ modalCreate.onclick = () =>
         state.instances = await backend.instancesList();
         await renderInstances();
         appendLog(
-          `[modrinth] Installed "${selectedModrinthPack.title}" as "${res.instance?.name}" (${res.version?.versionNumber ?? "latest"}).`
+          `[modrinth] Installed "${uiState.selectedModrinthPack.title}" as "${res.instance?.name}" (${res.version?.versionNumber ?? "latest"}).`
         );
         return;
       }
@@ -13138,7 +12668,7 @@ modalCreate.onclick = () =>
                   accountId: instanceAccount.value || null,
                   memoryMb: Number(newMem.value || 4096),
                   instancePreset: selectedPreset,
-                  syncEnabled: modalInstanceSyncEnabled,
+                  syncEnabled: uiState.modalInstanceSyncEnabled,
                   displayLoader: displayLoader
                 });
               }
@@ -13152,11 +12682,11 @@ modalCreate.onclick = () =>
               }
               if (created.instance?.id) {
                 update("Applying icon");
-                if (selectedCreateIconPath) {
+                if (uiState.selectedCreateIconPath) {
                   try {
                     await backend.instancesSetIconFromFile(
                       created.instance.id,
-                      selectedCreateIconPath,
+                      uiState.selectedCreateIconPath,
                       getSelectedIconTransformPayload()
                     );
                   } catch (err: any) {
@@ -13191,7 +12721,7 @@ modalCreate.onclick = () =>
           memoryMb: Number(newMem.value || 4096),
           accountId: instanceAccount.value || null,
           instancePreset: selectedPreset,
-          syncEnabled: modalInstanceSyncEnabled,
+          syncEnabled: uiState.modalInstanceSyncEnabled,
           ...buildInstanceOriginPatch("custom", "fishbattery", "Fishbattery")
         };
 
@@ -13209,10 +12739,10 @@ modalCreate.onclick = () =>
         setStatus("Creating instance...");
         await backend.instancesCreate(cfg);
 
-        if (selectedCreateIconPath) {
+        if (uiState.selectedCreateIconPath) {
           update?.("Applying icon...");
           try {
-            await backend.instancesSetIconFromFile(id, selectedCreateIconPath, getSelectedIconTransformPayload());
+            await backend.instancesSetIconFromFile(id, uiState.selectedCreateIconPath, getSelectedIconTransformPayload());
           } catch (err: any) {
             appendLog(`[icon] Failed applying selected icon: ${String(err?.message ?? err)}`);
           }
@@ -13252,11 +12782,11 @@ modalCreate.onclick = () =>
       return;
     }
 
-    if (modalMode === "edit" && editInstanceId) {
+    if (uiState.modalMode === "edit" && uiState.editInstanceId) {
       // Existing instance edit flow.
       await withModalProgress("Saving instance", "Writing instance settings...", async (update) => {
         const selectedPreset = (instancePreset.value || "none") as InstancePresetId;
-        const inst = (state.instances?.instances ?? []).find((x: any) => x.id === editInstanceId) ?? null;
+        const inst = (state.instances?.instances ?? []).find((x: any) => x.id === uiState.editInstanceId) ?? null;
         const nextLoaderChoice = String(createLoaderType.value || getInstanceDisplayLoader(inst) || "fabric");
         if (!["vanilla", "fabric", "quilt", "forge", "neoforge"].includes(nextLoaderChoice)) {
           alert(`Unsupported loader: ${nextLoaderChoice}`);
@@ -13283,7 +12813,7 @@ modalCreate.onclick = () =>
           if (nextLoader === "neoforge") nextNeoForgeVersion = resolved;
         }
 
-        await backend.instancesUpdate(editInstanceId, {
+        await backend.instancesUpdate(uiState.editInstanceId, {
           name: newName.value?.trim() || "Instance",
           mcVersion: nextVersion,
           loader: nextLoader,
@@ -13295,28 +12825,28 @@ modalCreate.onclick = () =>
           memoryMb: Number(newMem.value || 4096),
           accountId: instanceAccount.value || null,
           instancePreset: selectedPreset,
-          syncEnabled: modalInstanceSyncEnabled
+          syncEnabled: uiState.modalInstanceSyncEnabled
         });
 
-        if (selectedCreateIconPath) {
+        if (uiState.selectedCreateIconPath) {
           update?.("Applying icon...");
           try {
             await backend.instancesSetIconFromFile(
-              editInstanceId,
-              selectedCreateIconPath,
+              uiState.editInstanceId,
+              uiState.selectedCreateIconPath,
               getSelectedIconTransformPayload()
             );
           } catch (err: any) {
             appendLog(`[icon] Failed applying selected icon: ${String(err?.message ?? err)}`);
           }
-        } else if (clearExistingIconOnSave) {
-          await backend.instancesClearIcon(editInstanceId);
+        } else if (uiState.clearExistingIconOnSave) {
+          await backend.instancesClearIcon(uiState.editInstanceId);
         }
 
         update?.(`Preparing ${nextLoader} runtime...`);
         setStatus(`Preparing ${nextLoader}...`);
         await backend.loaderInstall(
-          editInstanceId,
+          uiState.editInstanceId,
           nextVersion,
           nextLoader as any,
           nextLoader === "fabric"
@@ -13329,11 +12859,11 @@ modalCreate.onclick = () =>
                   ? nextNeoForgeVersion
                   : undefined
         );
-        await ensureFabricApiForFabricInstance(editInstanceId, nextVersion, nextLoader as LoaderKind);
+        await ensureFabricApiForFabricInstance(uiState.editInstanceId, nextVersion, nextLoader as LoaderKind);
 
         if (inst && selectedPreset !== "none") {
           update?.("Applying preset...");
-          await applyInstancePreset(editInstanceId, nextVersion, nextLoader as LoaderKind, selectedPreset);
+          await applyInstancePreset(uiState.editInstanceId, nextVersion, nextLoader as LoaderKind, selectedPreset);
         }
         update?.("Refreshing library...");
         setStatus("");
@@ -13358,8 +12888,8 @@ btnJoinPreferred?.addEventListener("click", () =>
 
 btnClearLogs.onclick = () => {
   // Clear the open instance's log (everything when no instance is open).
-  launchLogBuffer = selectedInstanceId
-    ? launchLogBuffer.filter((entry) => entry.instanceId !== null && entry.instanceId !== selectedInstanceId)
+  uiState.launchLogBuffer = uiState.selectedInstanceId
+    ? uiState.launchLogBuffer.filter((entry) => entry.instanceId !== null && entry.instanceId !== uiState.selectedInstanceId)
     : [];
   renderLaunchDiagnosis(null);
   setStatus("");
@@ -13374,8 +12904,8 @@ btnAnalyzeLogs.onclick = () =>
 btnApplyDiagnosisFix.onclick = () =>
   guarded(async () => {
     const active = getPreferredInstanceId();
-    if (!active || !latestDiagnosis?.fixAction || latestDiagnosis.fixAction === "none") return;
-    const result = await backend.launchApplyFix(active, latestDiagnosis.fixAction);
+    if (!active || !uiState.latestDiagnosis?.fixAction || uiState.latestDiagnosis.fixAction === "none") return;
+    const result = await backend.launchApplyFix(active, uiState.latestDiagnosis.fixAction);
     appendLog(`[diagnostics] ${result.message}`);
     await runLaunchDiagnosis(active);
   });
@@ -13383,8 +12913,8 @@ btnApplyDiagnosisFix.onclick = () =>
 btnCopyDiagnosisReport.onclick = () =>
   guarded(async () => {
     const active = getPreferredInstanceId();
-    const diag = latestDiagnosis;
-    const lines = logLinesForInstance(selectedInstanceId).slice(-120);
+    const diag = uiState.latestDiagnosis;
+    const lines = logLinesForInstance(uiState.selectedInstanceId).slice(-120);
     const report = [
       "# Fishbattery Diagnostic Report",
       `Generated: ${new Date().toISOString()}`,
@@ -13419,7 +12949,7 @@ btnOptimizeInstance.onclick = () => guarded(async () => optimizeActiveModalInsta
 btnRestoreOptimization.onclick = () => guarded(async () => restoreActiveModalOptimization());
 btnSaveServerEntry.onclick = () =>
   guarded(async () => {
-    if (!editInstanceId || modalMode !== "edit") {
+    if (!uiState.editInstanceId || uiState.modalMode !== "edit") {
       alert("Save the instance first, then add servers.");
       return;
     }
@@ -13431,47 +12961,47 @@ btnSaveServerEntry.onclick = () =>
       return;
     }
 
-    await backend.serversUpsert(editInstanceId, {
-      id: editServerId ?? undefined,
+    await backend.serversUpsert(uiState.editInstanceId, {
+      id: uiState.editServerId ?? undefined,
       name,
       address
     });
 
-    editServerId = null;
+    uiState.editServerId = null;
     serverNameInput.value = "";
     serverAddressInput.value = "";
-    await renderServerEntries(editInstanceId);
+    await renderServerEntries(uiState.editInstanceId);
   });
 
 btnExportServerProfile.onclick = () =>
   guarded(async () => {
-    if (!editInstanceId || modalMode !== "edit") {
+    if (!uiState.editInstanceId || uiState.modalMode !== "edit") {
       alert("Open an existing instance first.");
       return;
     }
-    const data = await backend.serversList(editInstanceId);
+    const data = await backend.serversList(uiState.editInstanceId);
     const selected = data.servers.find((x: any) => x.id === data.preferredServerId) ?? data.servers[0];
     if (!selected) {
       alert("Add at least one server first.");
       return;
     }
 
-    const res = await backend.serversExportProfile(editInstanceId, selected.id);
+    const res = await backend.serversExportProfile(uiState.editInstanceId, selected.id);
     if (!res.ok || res.canceled) return;
     appendLog(`[server-profile] Exported ${selected.name}: ${res.path}`);
   });
 
 btnImportServerProfile.onclick = () =>
   guarded(async () => {
-    if (!editInstanceId || modalMode !== "edit") {
+    if (!uiState.editInstanceId || uiState.modalMode !== "edit") {
       alert("Open an existing instance first.");
       return;
     }
-    const res = await backend.serversImportProfile(editInstanceId);
+    const res = await backend.serversImportProfile(uiState.editInstanceId);
     if (!res.ok || res.canceled) return;
     state.instances = await backend.instancesList();
     await renderInstances();
-    await renderServerEntries(editInstanceId);
+    await renderServerEntries(uiState.editInstanceId);
     appendLog(`[server-profile] Imported profile for ${res.result?.server?.name ?? "server"}.`);
     if (res.result?.lockfile) {
       appendLog(
@@ -13485,8 +13015,8 @@ btnImportServerProfile.onclick = () =>
 
 modalUpdateMods.onclick = () =>
   guarded(async () => {
-    if (!editInstanceId) return;
-    const inst = (state.instances?.instances ?? []).find((x: any) => x.id === editInstanceId) ?? null;
+    if (!uiState.editInstanceId) return;
+    const inst = (state.instances?.instances ?? []).find((x: any) => x.id === uiState.editInstanceId) ?? null;
     if (!inst) return;
     let bridgeUpdated = false;
     try {
@@ -13592,8 +13122,8 @@ modalUploadLocalMod.onclick = () => guarded(async () => pickAndAdd("mods"));
 
 modalOpenInstanceFolder.onclick = () =>
   guarded(async () => {
-    if (!editInstanceId) return;
-    await backend.instancesOpenSubfolder(editInstanceId, "mods");
+    if (!uiState.editInstanceId) return;
+    await backend.instancesOpenSubfolder(uiState.editInstanceId, "mods");
   });
 
 btnUploadResourcepack.onclick = () => guarded(async () => pickAndAdd("resourcepacks"));
@@ -13601,24 +13131,24 @@ btnUploadShaderpack.onclick = () => guarded(async () => pickAndAdd("shaderpacks"
 
 btnOpenInstanceFolder2.onclick = () =>
   guarded(async () => {
-    if (!editInstanceId) return;
-    await backend.instancesOpenSubfolder(editInstanceId, "resourcepacks");
+    if (!uiState.editInstanceId) return;
+    await backend.instancesOpenSubfolder(uiState.editInstanceId, "resourcepacks");
   });
 
 btnOpenInstanceFolder3.onclick = () =>
   guarded(async () => {
-    if (!editInstanceId) return;
-    await backend.instancesOpenSubfolder(editInstanceId, "shaderpacks");
+    if (!uiState.editInstanceId) return;
+    await backend.instancesOpenSubfolder(uiState.editInstanceId, "shaderpacks");
   });
 
 backend.onLaunchProgress((progress) => {
   const done = Math.max(0, Number(progress?.done || 0));
   const total = Math.max(0, Number(progress?.total || 0));
-  launchDownloadProgress =
+  uiState.launchDownloadProgress =
     total > 0 && done < total
       ? { instanceId: String(progress?.instanceId || ""), stage: String(progress?.stage || ""), done, total }
       : null;
-  updateTopbarRunningPill(lastTopbarRunningCount);
+  updateTopbarRunningPill(uiState.lastTopbarRunningCount);
 });
 
 backend.onLaunchLog((entry) => {
@@ -13660,7 +13190,7 @@ backend.onLaunchLog((entry) => {
   }
 });
 backend.onUpdaterEvent(async (evt) => {
-  updaterState = evt;
+  uiState.updaterState = evt;
   syncUpdaterBusyBanner();
   if (settingsTabInstall.classList.contains("active")) {
     renderSettingsPanels();
@@ -13674,11 +13204,11 @@ backend.onUpdaterEvent(async (evt) => {
   if (evt?.status === "update-available") {
     // Prompt at most once per version during a renderer session.
     const v = String(evt.latestVersion ?? "");
-    if (v && promptedUpdateVersion !== v) {
-      promptedUpdateVersion = v;
+    if (v && uiState.promptedUpdateVersion !== v) {
+      uiState.promptedUpdateVersion = v;
       const yes = await showLauncherConfirm(`Update v${v} is available. Download now?`);
       if (yes) {
-        updaterBusyIntent = "download";
+        uiState.updaterBusyIntent = "download";
         setGlobalActionBusy(true, "Downloading update", `Preparing update v${v}...`);
         void backend.updaterDownload();
       }
@@ -13687,11 +13217,11 @@ backend.onUpdaterEvent(async (evt) => {
 
   if (evt?.status === "downloaded") {
     const v = String(evt.latestVersion ?? "");
-    if (v && promptedInstallVersion !== v) {
-      promptedInstallVersion = v;
+    if (v && uiState.promptedInstallVersion !== v) {
+      uiState.promptedInstallVersion = v;
       const yes = await showLauncherConfirm(`Update v${v} downloaded. Restart now to install?`);
       if (yes) {
-        updaterBusyIntent = "install";
+        uiState.updaterBusyIntent = "install";
         setGlobalActionBusy(true, "Installing update", `Restarting to install v${v}...`);
         void backend.updaterInstall();
       }
@@ -13720,8 +13250,8 @@ document.addEventListener("click", (e) => {
 document.addEventListener("click", (e) => {
   const t = e.target as HTMLElement;
   if (!t) return;
-  if (!activeInstanceContentMenu || !activeInstanceContentMenuButton) return;
-  if (activeInstanceContentMenu.contains(t) || activeInstanceContentMenuButton.contains(t)) return;
+  if (!uiState.activeInstanceContentMenu || !uiState.activeInstanceContentMenuButton) return;
+  if (uiState.activeInstanceContentMenu.contains(t) || uiState.activeInstanceContentMenuButton.contains(t)) return;
   setActiveInstanceContentMenu(null, null, false);
 });
 
@@ -13729,47 +13259,47 @@ winBtnMin.onclick = () => {
   void backend.windowMinimize();
 };
 
-let topbarDragActive = false;
-let topbarDragPointerId: number | null = null;
-let topbarDragAnchorRatio = 0.5;
-let topbarDragNeedsRestore = false;
-let topbarDragMoveQueued: { cursorX: number; cursorY: number } | null = null;
-let topbarDragMoveInFlight = false;
+uiState.topbarDragActive = false;
+uiState.topbarDragPointerId = null;
+uiState.topbarDragAnchorRatio = 0.5;
+uiState.topbarDragNeedsRestore = false;
+uiState.topbarDragMoveQueued = null;
+uiState.topbarDragMoveInFlight = false;
 
 // Queue topbar drag move.
 function queueTopbarDragMove(cursorX: number, cursorY: number) {
-  topbarDragMoveQueued = { cursorX, cursorY };
-  if (topbarDragMoveInFlight) return;
-  topbarDragMoveInFlight = true;
+  uiState.topbarDragMoveQueued = { cursorX, cursorY };
+  if (uiState.topbarDragMoveInFlight) return;
+  uiState.topbarDragMoveInFlight = true;
 
   void (async () => {
     // Collapse high-frequency pointer moves into one async drain loop.
-    while (topbarDragMoveQueued && topbarDragActive) {
-      const next = topbarDragMoveQueued;
-      topbarDragMoveQueued = null;
+    while (uiState.topbarDragMoveQueued && uiState.topbarDragActive) {
+      const next = uiState.topbarDragMoveQueued;
+      uiState.topbarDragMoveQueued = null;
       if (!next) break;
 
-      if (topbarDragNeedsRestore) {
+      if (uiState.topbarDragNeedsRestore) {
         // Restore from maximized first so drag can continue with a normal window frame.
-        const restored = await backend.windowDragRestore(next.cursorX, next.cursorY, topbarDragAnchorRatio);
+        const restored = await backend.windowDragRestore(next.cursorX, next.cursorY, uiState.topbarDragAnchorRatio);
         if (restored) {
-          topbarDragNeedsRestore = false;
+          uiState.topbarDragNeedsRestore = false;
           await syncWindowMaxButtonState();
           continue;
         }
       }
 
-      await backend.windowDragMove(next.cursorX, next.cursorY, topbarDragAnchorRatio);
+      await backend.windowDragMove(next.cursorX, next.cursorY, uiState.topbarDragAnchorRatio);
     }
-    topbarDragMoveInFlight = false;
+    uiState.topbarDragMoveInFlight = false;
   })();
 }
 
 // Stop topbar drag.
 async function stopTopbarDrag(cursorY?: number) {
-  if (!topbarDragActive) return;
-  topbarDragActive = false;
-  topbarDragMoveQueued = null;
+  if (!uiState.topbarDragActive) return;
+  uiState.topbarDragActive = false;
+  uiState.topbarDragMoveQueued = null;
 
   if (cursorY != null) {
     // Delegates snap/maximize behavior (drag-to-top / edges) to native window handling.
@@ -13818,19 +13348,19 @@ windowTopbar.addEventListener("pointerdown", (ev) => {
   const rect = windowTopbar.getBoundingClientRect();
   if (rect.width <= 0) return;
 
-  topbarDragActive = true;
-  topbarDragPointerId = ev.pointerId;
-  topbarDragNeedsRestore = winBtnMax.classList.contains("is-maximized");
-  topbarDragAnchorRatio = Math.max(0.05, Math.min(0.95, (ev.clientX - rect.left) / rect.width));
-  topbarDragMoveQueued = null;
+  uiState.topbarDragActive = true;
+  uiState.topbarDragPointerId = ev.pointerId;
+  uiState.topbarDragNeedsRestore = winBtnMax.classList.contains("is-maximized");
+  uiState.topbarDragAnchorRatio = Math.max(0.05, Math.min(0.95, (ev.clientX - rect.left) / rect.width));
+  uiState.topbarDragMoveQueued = null;
   ev.preventDefault();
 });
 
 window.addEventListener("pointermove", (ev) => {
-  if (!topbarDragActive) return;
-  if (topbarDragPointerId != null && ev.pointerId !== topbarDragPointerId) return;
+  if (!uiState.topbarDragActive) return;
+  if (uiState.topbarDragPointerId != null && ev.pointerId !== uiState.topbarDragPointerId) return;
   if (ev.buttons === 0) {
-    topbarDragPointerId = null;
+    uiState.topbarDragPointerId = null;
     void stopTopbarDrag(ev.clientY);
     return;
   }
@@ -13838,21 +13368,21 @@ window.addEventListener("pointermove", (ev) => {
 });
 
 window.addEventListener("pointerup", (ev) => {
-  if (!topbarDragActive) return;
-  if (topbarDragPointerId != null && ev.pointerId !== topbarDragPointerId) return;
-  topbarDragPointerId = null;
+  if (!uiState.topbarDragActive) return;
+  if (uiState.topbarDragPointerId != null && ev.pointerId !== uiState.topbarDragPointerId) return;
+  uiState.topbarDragPointerId = null;
   void stopTopbarDrag(ev.clientY);
 });
 
 window.addEventListener("pointercancel", () => {
-  if (!topbarDragActive) return;
-  topbarDragPointerId = null;
+  if (!uiState.topbarDragActive) return;
+  uiState.topbarDragPointerId = null;
   void stopTopbarDrag();
 });
 
 window.addEventListener("blur", () => {
-  if (!topbarDragActive) return;
-  topbarDragPointerId = null;
+  if (!uiState.topbarDragActive) return;
+  uiState.topbarDragPointerId = null;
   void stopTopbarDrag();
 });
 
@@ -13861,15 +13391,15 @@ window.addEventListener("resize", () => {
 });
 window.addEventListener("focus", () => {
   void syncWindowMaxButtonState();
-  maybeTrackSponsoredImpression(sponsoredCurrentEntry);
+  maybeTrackSponsoredImpression(uiState.sponsoredCurrentEntry);
 });
 document.addEventListener("visibilitychange", () => {
-  maybeTrackSponsoredImpression(sponsoredCurrentEntry);
+  maybeTrackSponsoredImpression(uiState.sponsoredCurrentEntry);
 });
 void syncWindowMaxButtonState();
 
 // Initial
-startupEmergencyRevealTimer = window.setTimeout(() => {
+uiState.startupEmergencyRevealTimer = window.setTimeout(() => {
   forceRevealStartupShell("Emergency startup fallback triggered before normal reveal.");
 }, 3500);
 
