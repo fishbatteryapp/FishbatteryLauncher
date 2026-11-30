@@ -432,7 +432,9 @@ jobs:
       - name: Verify bundled launcher runtimes
         shell: bash
         run: |
-          for major in 8 17 21 25; do
+          # Linux builds bundle no Java (downloaded on first launch instead).
+          [ "$RUNNER_OS" = "Linux" ] && majors="" || majors="8 17 21 25"
+          for major in $majors; do
             test -x "src-tauri/resources/runtime/java${major}/bin/java"
             "src-tauri/resources/runtime/java${major}/bin/java" -version 2>&1 | head -1
           done
@@ -490,8 +492,6 @@ jobs:
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-          # linuxdeploy's old `strip` fails on the bundled Java runtimes' libraries (AppImage).
-          NO_STRIP: "true"
         with:
           tauriScript: npx tauri
           tagName: ${{ github.ref_name }}

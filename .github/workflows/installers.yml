@@ -52,13 +52,15 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
 
-      - name: Stage bundled runtimes (Java 8/17/21/25 + Node)
+      - name: Stage bundled runtimes (Java 8/17/21/25 on macOS + Node)
         run: npm run prepare:tauri-resources
 
       - name: Check the bundled runtimes run on this platform
         shell: bash
         run: |
-          for major in 8 17 21 25; do
+          # Linux builds bundle no Java (downloaded on first launch instead).
+          [ "$RUNNER_OS" = "Linux" ] && majors="" || majors="8 17 21 25"
+          for major in $majors; do
             java="src-tauri/resources/runtime/java${major}/bin/java"
             test -x "$java" || { echo "::error::missing or not executable: $java"; exit 1; }
             "$java" -version 2>&1 | head -1
@@ -75,14 +77,10 @@ jobs:
           workspaces: src-tauri -> target
 
       # No updater signing key here, so skip the updater archives.
-      # NO_STRIP: linuxdeploy (AppImage) strips every bundled library with an old `strip`
-      # that fails on the newer shared libraries in the bundled Java runtimes.
       - name: Build installers
-        env:
-          NO_STRIP: "true"
         run: npx tauri build --verbose --bundles ${{ matrix.bundles }} --config '{"bundle":{"createUpdaterArtifacts":false}}'
 
-      - name: Check the bundled Java survived packaging
+      - name: Check the bundled runtimes survived packaging
         shell: bash
         run: |
           bundle=src-tauri/target/release/bundle
@@ -90,9 +88,14 @@ jobs:
             app=$(ls -d "$bundle"/macos/*.app | head -1)
             java=$(find "$app/Contents/Resources" -path '*runtime/java17/bin/java' | head -1)
           else
+            # Linux bundles no Java; check the packaged launcher and its Node runtime instead.
             deb=$(ls "$bundle"/deb/*.deb | head -1)
             mkdir -p /tmp/deb && dpkg-deb -x "$deb" /tmp/deb
-            java=$(find /tmp/deb -path '*runtime/java17/bin/java' | head -1)
+            node=$(find /tmp/deb -path '*msmc-runtime/bin/node' | head -1)
+            echo "Bundled node: $node"
+            test -n "$node" && test -x "$node" && "$node" --version
+            test -n "$(ls "$bundle"/appimage/*.AppImage)"
+            exit 0
           fi
           echo "Bundled java: $java"
           test -n "$java" && test -x "$java"

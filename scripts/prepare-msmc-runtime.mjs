@@ -108,15 +108,11 @@ function hostRuntimeMatrix() {
     ];
   }
 
-  if (process.platform === "linux" && (process.arch === "x64" || process.arch === "arm64")) {
-    const arch = process.arch === "x64" ? "x64" : "aarch64";
-    return [8, 17, 21, 25].map((major) => ({
-      channel: `java${major}`,
-      archiveKind: "targz",
-      url: `https://api.adoptium.net/v3/binary/latest/${major}/ga/linux/${arch}/jre/hotspot/normal/eclipse`,
-      localPattern: new RegExp(`^OpenJDK${major}U-.*_${arch}_linux_`, "i")
-    }));
-  }
+  // Linux: no bundled Java. The AppImage packager (linuxdeploy) resolves the dependencies of
+  // every bundled native library and fails on the JRE's (e.g. libmanagement_agent.so ->
+  // libjvm.so), and it would also rewrite the JRE's libraries. The launcher instead downloads
+  // the Java version an instance needs on first launch (see java*_download_spec in
+  // lifecycle.rs), which also keeps the AppImage ~200 MB smaller.
 
   return [];
 }

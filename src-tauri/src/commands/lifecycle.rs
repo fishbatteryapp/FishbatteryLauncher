@@ -505,7 +505,9 @@ async fn ensure_java_major_runtime_available(
     );
 
     let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(90))
+        // A JRE is 40-60 MB; on Linux this is the normal first-launch path (no bundled Java).
+        .connect_timeout(std::time::Duration::from_secs(15))
+        .timeout(std::time::Duration::from_secs(600))
         .build()
         .map_err(into_error)?;
     let bytes = client

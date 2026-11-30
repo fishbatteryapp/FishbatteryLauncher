@@ -114,7 +114,7 @@ Current release pipeline status:
 
 - Windows (`.exe` installer), signed with Azure Trusted Signing; signed assets and updated `latest.json` signatures are uploaded back to the GitHub release
 - macOS Apple Silicon and Intel (`.dmg`, plus `.app.tar.gz` for the updater), built after Windows; signed and notarized only when the optional Apple secrets are set
-- Linux x64 (`.AppImage`, which auto-updates, and `.deb`)
+- Linux x64 (`.AppImage`, which auto-updates, and `.deb`). Linux builds bundle no Java; the launcher downloads the Java version an instance needs on its first launch
 - Every platform is merged into the release's `latest.json`; the beta feed is updated last
 
 On Apple Silicon Macs, Minecraft versions before 1.19 have no native (arm64) libraries, so the
