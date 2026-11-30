@@ -154,11 +154,39 @@ async function findJavaHome(rootDir) {
   return null;
 }
 
+async function findDanglingSymlinks(root) {
+  const out = [];
+  const queue = [root];
+  while (queue.length) {
+    const dir = queue.shift();
+    for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isSymbolicLink()) {
+        try {
+          await fs.stat(full);
+        } catch {
+          out.push(path.relative(root, full));
+        }
+      } else if (entry.isDirectory()) {
+        queue.push(full);
+      }
+    }
+  }
+  return out;
+}
+
 async function copyJavaHome(javaHome, channel) {
   const dest = path.join(DEST_BUNDLED_RUNTIME, channel);
   await fs.rm(dest, { recursive: true, force: true });
   await fs.mkdir(path.dirname(dest), { recursive: true });
-  await fs.cp(javaHome, dest, { recursive: true });
+  // dereference: JDK/JRE archives contain relative symlinks (e.g. legal/*). fs.cp would rewrite
+  // them as absolute links into the temporary extract folder, which is deleted afterwards, and
+  // the Tauri bundler rejects dangling links. Copy the files they point to instead.
+  await fs.cp(javaHome, dest, { recursive: true, dereference: true });
+  const dangling = await findDanglingSymlinks(dest);
+  if (dangling.length) {
+    throw new Error(`Bundled ${channel} runtime has broken symlinks: ${dangling.slice(0, 5).join(", ")}`);
+  }
   console.log(`Included bundled ${channel} runtime from ${javaHome}`);
 }
 
