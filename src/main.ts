@@ -14088,11 +14088,14 @@ async function runProviderSearch() {
     msg.className = "muted";
     msg.style.fontSize = "12px";
     const rawError = String(err?.message ?? err ?? "Provider search failed.");
-    const missingCfKey =
+    // CurseForge goes through the Fishbattery API proxy; a 5xx or missing API address means
+    // the service is unavailable rather than anything the player can fix.
+    const lowerError = rawError.toLowerCase();
+    const curseforgeUnavailable =
       provider === "curseforge" &&
-      rawError.toLowerCase().includes("missing curseforge api key");
-    msg.textContent = missingCfKey
-      ? "CurseForge browse is not configured in this build. Set FISHBATTERY_CURSEFORGE_API_KEY or add secrets/curseforge-api-key.txt."
+      (/\b(502|503|504)\b/.test(rawError) || lowerError.includes("curseforge is not reachable"));
+    msg.textContent = curseforgeUnavailable
+      ? "CurseForge is unavailable right now. Please try again in a few minutes."
       : rawError;
     providerSearchResults.appendChild(msg);
     appendLog(`[provider-search] ${rawError}`);

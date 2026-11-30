@@ -9,7 +9,6 @@ const RESOURCES_ROOT = path.join(ROOT, "src-tauri", "resources");
 const DEST_ROOT = path.join(RESOURCES_ROOT, "msmc-runtime");
 const DEST_SECRETS = path.join(RESOURCES_ROOT, "secrets");
 const DEST_BUNDLED_RUNTIME = path.join(RESOURCES_ROOT, "runtime");
-const CURSEFORGE_KEY_FILE = "curseforge-api-key.txt";
 
 const DIRS = [
   "node_modules/msmc",
@@ -298,47 +297,20 @@ async function copyNodeRuntime() {
   console.log(`Included Node runtime from ${nodeExec}`);
 }
 
-async function maybeCopyCurseforgeKey() {
-  const fromEnv = String(process.env.FISHBATTERY_CURSEFORGE_API_KEY || process.env.VITE_CURSEFORGE_API_KEY || "").trim();
-  if (fromEnv && !/^placeholder api key$/i.test(fromEnv)) {
-    await fs.mkdir(DEST_SECRETS, { recursive: true });
-    await fs.writeFile(path.join(DEST_SECRETS, CURSEFORGE_KEY_FILE), `${fromEnv}\n`, "utf8");
-    console.log("Included CurseForge key from environment variable.");
-    return;
-  }
-
-  const candidates = [
-    path.join(ROOT, "secrets", CURSEFORGE_KEY_FILE),
-    path.join(ROOT, "src-tauri", "secrets", CURSEFORGE_KEY_FILE)
-  ];
-  for (const src of candidates) {
-    try {
-      await fs.access(src);
-      await fs.mkdir(DEST_SECRETS, { recursive: true });
-      await fs.copyFile(src, path.join(DEST_SECRETS, CURSEFORGE_KEY_FILE));
-      console.log(`Included CurseForge key from ${src}`);
-      return;
-    } catch {
-      // try next source
-    }
-  }
-  await fs.mkdir(DEST_SECRETS, { recursive: true });
-  console.log("No CurseForge key source found (expected secrets/curseforge-api-key.txt).");
-}
 
 async function main() {
   await fs.mkdir(RESOURCES_ROOT, { recursive: true });
   await fs.rm(DEST_ROOT, { recursive: true, force: true });
   await fs.mkdir(DEST_ROOT, { recursive: true });
+  // The CurseForge API key no longer ships with the app (it is used by the Fishbattery API's
+  // /v1/curseforge proxy); remove any key file left over from older builds.
   await fs.rm(DEST_SECRETS, { recursive: true, force: true });
-  await fs.mkdir(DEST_SECRETS, { recursive: true });
   await prepareBundledRuntimes();
   await copyFile("scripts/tauri-msmc-login.mjs");
   await copyNodeRuntime();
   for (const dir of DIRS) {
     await copyDir(dir);
   }
-  await maybeCopyCurseforgeKey();
   console.log(`Prepared MSMC runtime at ${DEST_ROOT}`);
 }
 

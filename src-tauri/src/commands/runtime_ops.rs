@@ -3471,9 +3471,9 @@ pub async fn local_mods_metadata(
 
         if let Some(api_key) = cf_key.as_ref() {
             let cf_payload: Option<Value> = match client
-                .get("https://api.curseforge.com/v1/mods/search")
+                .get(api_key.url("https://api.curseforge.com/v1/mods/search"))
                 .header("user-agent", MODRINTH_USER_AGENT)
-                .header("x-api-key", api_key)
+                .headers(api_key.headers())
                 .query(&[
                     ("gameId", "432"),
                     ("classId", "6"),
@@ -3728,18 +3728,18 @@ fn content_names_include_latest(
 
 async fn resolve_latest_curseforge_mod(
     client: &reqwest::Client,
-    api_key: &str,
+    api_key: &CurseForgeAccess,
     project_id: &str,
     mc_version: &str,
     loader: &str,
 ) -> AppResult<Option<Value>> {
     let mod_id = parse_curseforge_numeric_id(project_id)?;
     let files_resp: Value = client
-        .get(format!(
+        .get(api_key.url(format!(
             "https://api.curseforge.com/v1/mods/{mod_id}/files?pageSize=100&index=0"
-        ))
+        )))
         .header("user-agent", MODRINTH_USER_AGENT)
-        .header("x-api-key", api_key)
+        .headers(api_key.headers())
         .send()
         .await
         .map_err(into_error)?
@@ -4054,7 +4054,7 @@ pub async fn instance_content_check_updates(
         }
 
         if source_norm == "curseforge" && group.kind == "mods" {
-            let Some(api_key) = cf_key.as_deref() else {
+            let Some(api_key) = cf_key.as_ref() else {
                 item["reason"] = json!("CurseForge API key is not configured.");
                 items.push(item);
                 continue;
@@ -7011,7 +7011,7 @@ async fn import_curseforge_manifest_dependencies(
         return Ok(0);
     }
     let api_key = curseforge_api_key(app).ok_or_else(|| {
-    "pack archive import: missing CurseForge API key. Set FISHBATTERY_CURSEFORGE_API_KEY or create secrets/curseforge-api-key.txt".to_string()
+    "pack archive import: CurseForge is not reachable (the Fishbattery API address is not configured)".to_string()
   })?;
     let client = reqwest::Client::new();
     let mods_dir = out_root.join("mods");
@@ -7035,11 +7035,11 @@ async fn import_curseforge_manifest_dependencies(
             None => continue,
         };
         let file_detail: Value = client
-            .get(format!(
+            .get(api_key.url(format!(
                 "https://api.curseforge.com/v1/mods/{dep_mod_id}/files/{dep_file_id}"
-            ))
+            )))
             .header("user-agent", MODRINTH_USER_AGENT)
-            .header("x-api-key", &api_key)
+            .headers(api_key.headers())
             .send()
             .await
             .map_err(into_error)?
@@ -7062,11 +7062,11 @@ async fn import_curseforge_manifest_dependencies(
             url.to_string()
         } else {
             let url_resp: Value = client
-                .get(format!(
+                .get(api_key.url(format!(
           "https://api.curseforge.com/v1/mods/{dep_mod_id}/files/{dep_file_id}/download-url"
-        ))
+        )))
                 .header("user-agent", MODRINTH_USER_AGENT)
-                .header("x-api-key", &api_key)
+                .headers(api_key.headers())
                 .send()
                 .await
                 .map_err(into_error)?
@@ -7103,118 +7103,56 @@ async fn import_curseforge_manifest_dependencies(
     Ok(downloaded)
 }
 
-fn read_secret_text(path: &Path) -> Option<String> {
-    let raw = fs::read_to_string(path).ok()?;
-    let trimmed = raw.trim().to_string();
-    if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("placeholder api key") {
-        return None;
-    }
-    Some(trimmed)
+/// How the launcher reaches the CurseForge API. Normally through the Fishbattery API's
+/// `/v1/curseforge` proxy, which adds the CurseForge API key on the server, so no key ships
+/// inside the launcher. Developers can set FISHBATTERY_CURSEFORGE_API_KEY to call CurseForge
+/// directly with their own key.
+#[derive(Clone, Debug)]
+pub(crate) enum CurseForgeAccess {
+    Direct(String),
+    Proxy(String),
 }
 
-fn curseforge_api_key(app: &tauri::AppHandle) -> Option<String> {
-    if let Ok(key) = std::env::var("FISHBATTERY_CURSEFORGE_API_KEY") {
-        let k = key.trim().to_string();
-        if !k.is_empty() && !k.eq_ignore_ascii_case("placeholder api key") {
-            return Some(k);
-        }
-    }
-    if let Ok(key) = std::env::var("VITE_CURSEFORGE_API_KEY") {
-        let k = key.trim().to_string();
-        if !k.is_empty() && !k.eq_ignore_ascii_case("placeholder api key") {
-            return Some(k);
+const CURSEFORGE_API_BASE: &str = "https://api.curseforge.com/v1";
+
+impl CurseForgeAccess {
+    /// Map a `https://api.curseforge.com/v1/...` URL onto the configured route.
+    pub(crate) fn url(&self, url: impl AsRef<str>) -> String {
+        let url = url.as_ref();
+        match self {
+            CurseForgeAccess::Direct(_) => url.to_string(),
+            CurseForgeAccess::Proxy(base) => match url.strip_prefix(CURSEFORGE_API_BASE) {
+                Some(rest) => format!("{base}/v1/curseforge{rest}"),
+                None => url.to_string(),
+            },
         }
     }
 
-    if let Ok(app_data) = app.path().app_data_dir() {
-        let candidates = [
-            app_data.join("curseforge-api-key.txt"),
-            app_data.join("data").join("curseforge-api-key.txt"),
-            app_data.join("secrets").join("curseforge-api-key.txt"),
-        ];
-        for p in candidates {
-            if let Some(k) = read_secret_text(&p) {
-                return Some(k);
+    pub(crate) fn headers(&self) -> reqwest::header::HeaderMap {
+        let mut headers = reqwest::header::HeaderMap::new();
+        if let CurseForgeAccess::Direct(key) = self {
+            if let Ok(value) = reqwest::header::HeaderValue::from_str(key) {
+                headers.insert("x-api-key", value);
             }
         }
+        headers
     }
+}
 
-    if let Ok(app_config) = app.path().app_config_dir() {
-        let candidates = [
-            app_config.join("curseforge-api-key.txt"),
-            app_config.join("secrets").join("curseforge-api-key.txt"),
-        ];
-        for p in candidates {
-            if let Some(k) = read_secret_text(&p) {
-                return Some(k);
-            }
-        }
+fn curseforge_access_from(dev_key: Option<String>, api_base: Option<String>) -> Option<CurseForgeAccess> {
+    if let Some(key) = dev_key
+        .map(|k| k.trim().to_string())
+        .filter(|k| !k.is_empty() && !k.eq_ignore_ascii_case("placeholder api key"))
+    {
+        return Some(CurseForgeAccess::Direct(key));
     }
+    api_base.map(CurseForgeAccess::Proxy)
+}
 
-    if let Ok(resource_dir) = app.path().resource_dir() {
-        let candidates = [
-            resource_dir.join("curseforge-api-key.txt"),
-            resource_dir.join("secrets").join("curseforge-api-key.txt"),
-            resource_dir
-                .join("resources")
-                .join("secrets")
-                .join("curseforge-api-key.txt"),
-            resource_dir
-                .join("resources")
-                .join("curseforge-api-key.txt"),
-        ];
-        for p in candidates {
-            if let Some(k) = read_secret_text(&p) {
-                return Some(k);
-            }
-        }
-    }
-
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(exe_dir) = exe.parent() {
-            let candidates = [
-                exe_dir.join("curseforge-api-key.txt"),
-                exe_dir.join("secrets").join("curseforge-api-key.txt"),
-                exe_dir
-                    .join("resources")
-                    .join("secrets")
-                    .join("curseforge-api-key.txt"),
-                exe_dir.join("resources").join("curseforge-api-key.txt"),
-            ];
-            for p in candidates {
-                if let Some(k) = read_secret_text(&p) {
-                    return Some(k);
-                }
-            }
-        }
-    }
-
-    if let Ok(cwd) = std::env::current_dir() {
-        let candidates = [
-            cwd.join("secrets").join("curseforge-api-key.txt"),
-            cwd.join("src-tauri")
-                .join("resources")
-                .join("secrets")
-                .join("curseforge-api-key.txt"),
-            cwd.join("..")
-                .join("secrets")
-                .join("curseforge-api-key.txt"),
-            cwd.join("..")
-                .join("..")
-                .join("secrets")
-                .join("curseforge-api-key.txt"),
-            cwd.join("tauri")
-                .join("secrets")
-                .join("curseforge-api-key.txt"),
-        ];
-        for p in candidates {
-            if let Some(k) = read_secret_text(&p) {
-                return Some(k);
-            }
-        }
-    }
-
-    None
+/// Kept under its old name; every CurseForge call site goes through this.
+fn curseforge_api_key(_app: &tauri::AppHandle) -> Option<CurseForgeAccess> {
+    let dev_key = std::env::var("FISHBATTERY_CURSEFORGE_API_KEY").ok();
+    curseforge_access_from(dev_key, crate::commands::accounts_capes::shared_cape_api_base())
 }
 
 #[command]
@@ -7224,14 +7162,14 @@ pub async fn provider_packs_search_curseforge(
     limit: Option<u32>,
 ) -> AppResult<Value> {
     let api_key = curseforge_api_key(&app).ok_or_else(|| {
-    "providerPacksSearch: missing CurseForge API key. Set FISHBATTERY_CURSEFORGE_API_KEY or create secrets/curseforge-api-key.txt".to_string()
+    "providerPacksSearch: CurseForge is not reachable (the Fishbattery API address is not configured)".to_string()
   })?;
 
     let capped = limit.unwrap_or(24).max(1).min(40);
     let mut req = reqwest::Client::new()
-        .get("https://api.curseforge.com/v1/mods/search")
+        .get(api_key.url("https://api.curseforge.com/v1/mods/search"))
         .header("user-agent", MODRINTH_USER_AGENT)
-        .header("x-api-key", api_key)
+        .headers(api_key.headers())
         .query(&[
             ("gameId", "432"),
             ("classId", "4471"),
@@ -8263,7 +8201,7 @@ pub async fn curseforge_mods_search(
     category: Option<String>,
 ) -> AppResult<Value> {
     let api_key = curseforge_api_key(&app).ok_or_else(|| {
-        "curseforgeModsSearch: missing CurseForge API key. Set FISHBATTERY_CURSEFORGE_API_KEY or create secrets/curseforge-api-key.txt".to_string()
+        "curseforgeModsSearch: CurseForge is not reachable (the Fishbattery API address is not configured)".to_string()
     })?;
     let safe_id = validate_id(&instance_id)?;
     let db = read_db(&app)?;
@@ -8299,9 +8237,9 @@ pub async fn curseforge_mods_search(
 
     let client = reqwest::Client::new();
     let mut req = client
-        .get("https://api.curseforge.com/v1/mods/search")
+        .get(api_key.url("https://api.curseforge.com/v1/mods/search"))
         .header("user-agent", MODRINTH_USER_AGENT)
-        .header("x-api-key", api_key)
+        .headers(api_key.headers())
         .query(&[
             ("gameId", "432"),
             ("classId", "6"),
@@ -8412,7 +8350,7 @@ pub async fn curseforge_mods_install(
     file_id: Option<String>,
 ) -> AppResult<Value> {
     let api_key = curseforge_api_key(&app).ok_or_else(|| {
-        "curseforgeModsInstall: missing CurseForge API key. Set FISHBATTERY_CURSEFORGE_API_KEY or create secrets/curseforge-api-key.txt".to_string()
+        "curseforgeModsInstall: CurseForge is not reachable (the Fishbattery API address is not configured)".to_string()
     })?;
     let safe_id = validate_id(&instance_id)?;
     let db = read_db(&app)?;
@@ -8431,9 +8369,9 @@ pub async fn curseforge_mods_install(
 
     let client = reqwest::Client::new();
     let mod_detail: Value = client
-        .get(format!("https://api.curseforge.com/v1/mods/{mod_id}"))
+        .get(api_key.url(format!("https://api.curseforge.com/v1/mods/{mod_id}")))
         .header("user-agent", MODRINTH_USER_AGENT)
-        .header("x-api-key", &api_key)
+        .headers(api_key.headers())
         .send()
         .await
         .map_err(into_error)?
@@ -8450,9 +8388,9 @@ pub async fn curseforge_mods_install(
             .parse::<u64>()
             .map_err(|_| format!("curseforgeModsInstall: invalid fileId ({raw_file_id})"))?;
         let file_detail: Value = client
-            .get(format!("https://api.curseforge.com/v1/mods/{mod_id}/files/{numeric_file_id}"))
+            .get(api_key.url(format!("https://api.curseforge.com/v1/mods/{mod_id}/files/{numeric_file_id}")))
             .header("user-agent", MODRINTH_USER_AGENT)
-            .header("x-api-key", &api_key)
+            .headers(api_key.headers())
             .send()
             .await
             .map_err(into_error)?
@@ -8464,9 +8402,9 @@ pub async fn curseforge_mods_install(
         file_detail.get("data").cloned().unwrap_or_else(|| json!({}))
     } else {
         let files_resp: Value = client
-            .get(format!("https://api.curseforge.com/v1/mods/{mod_id}/files?pageSize=100&index=0"))
+            .get(api_key.url(format!("https://api.curseforge.com/v1/mods/{mod_id}/files?pageSize=100&index=0")))
             .header("user-agent", MODRINTH_USER_AGENT)
-            .header("x-api-key", &api_key)
+            .headers(api_key.headers())
             .send()
             .await
             .map_err(into_error)?
@@ -8510,11 +8448,11 @@ pub async fn curseforge_mods_install(
         url.to_string()
     } else {
         let url_resp: Value = client
-            .get(format!(
+            .get(api_key.url(format!(
                 "https://api.curseforge.com/v1/mods/{mod_id}/files/{selected_file_id}/download-url"
-            ))
+            )))
             .header("user-agent", MODRINTH_USER_AGENT)
-            .header("x-api-key", &api_key)
+            .headers(api_key.headers())
             .send()
             .await
             .map_err(into_error)?
@@ -8982,7 +8920,7 @@ pub async fn provider_packs_install(
     );
     } else if p == "curseforge" {
         let api_key = curseforge_api_key(&app).ok_or_else(|| {
-      "providerPacksInstall: missing CurseForge API key. Set FISHBATTERY_CURSEFORGE_API_KEY or create secrets/curseforge-api-key.txt".to_string()
+      "providerPacksInstall: CurseForge is not reachable (the Fishbattery API address is not configured)".to_string()
     })?;
         let numeric_token = {
             let base = pid.strip_prefix("cf-").unwrap_or(pid);
@@ -9003,9 +8941,9 @@ pub async fn provider_packs_install(
 
         let client = reqwest::Client::new();
         let mod_detail: Value = client
-            .get(format!("https://api.curseforge.com/v1/mods/{mod_id}"))
+            .get(api_key.url(format!("https://api.curseforge.com/v1/mods/{mod_id}")))
             .header("user-agent", MODRINTH_USER_AGENT)
-            .header("x-api-key", &api_key)
+            .headers(api_key.headers())
             .send()
             .await
             .map_err(into_error)?
@@ -9028,11 +8966,11 @@ pub async fn provider_packs_install(
             .map(str::to_string);
 
         let files_resp: Value = client
-            .get(format!(
+            .get(api_key.url(format!(
                 "https://api.curseforge.com/v1/mods/{mod_id}/files?pageSize=50&index=0"
-            ))
+            )))
             .header("user-agent", MODRINTH_USER_AGENT)
-            .header("x-api-key", &api_key)
+            .headers(api_key.headers())
             .send()
             .await
             .map_err(into_error)?
@@ -9095,11 +9033,11 @@ pub async fn provider_packs_install(
             url.to_string()
         } else {
             let url_resp: Value = client
-                .get(format!(
+                .get(api_key.url(format!(
                     "https://api.curseforge.com/v1/mods/{mod_id}/files/{file_id}/download-url"
-                ))
+                )))
                 .header("user-agent", MODRINTH_USER_AGENT)
-                .header("x-api-key", &api_key)
+                .headers(api_key.headers())
                 .send()
                 .await
                 .map_err(into_error)?
@@ -9334,11 +9272,11 @@ pub async fn provider_packs_install(
                         None => continue,
                     };
                     let file_detail: Value = match client
-                        .get(format!(
+                        .get(api_key.url(format!(
                             "https://api.curseforge.com/v1/mods/{dep_mod_id}/files/{dep_file_id}"
-                        ))
+                        )))
                         .header("user-agent", MODRINTH_USER_AGENT)
-                        .header("x-api-key", &api_key)
+                        .headers(api_key.headers())
                         .send()
                         .await
                     {
@@ -9362,11 +9300,11 @@ pub async fn provider_packs_install(
                             url.to_string()
                         } else {
                             let url_resp: Value = match client
-                                .get(format!(
+                                .get(api_key.url(format!(
                 "https://api.curseforge.com/v1/mods/{dep_mod_id}/files/{dep_file_id}/download-url"
-              ))
+              )))
                                 .header("user-agent", MODRINTH_USER_AGENT)
-                                .header("x-api-key", &api_key)
+                                .headers(api_key.headers())
                                 .send()
                                 .await
                             {
@@ -10552,5 +10490,35 @@ mod world_sync_tests {
         assert!(require_https_url("http://bucket.r2.example/x", "t").is_err());
         assert!(require_https_url("file:///etc/passwd", "t").is_err());
         assert!(require_https_url("not a url", "t").is_err());
+    }
+}
+
+#[cfg(test)]
+mod curseforge_access_tests {
+    use super::*;
+
+    #[test]
+    fn curseforge_goes_through_the_fishbattery_proxy_without_a_key() {
+        let access = curseforge_access_from(None, Some("https://api.fishbattery.app".into())).unwrap();
+        assert_eq!(
+            access.url("https://api.curseforge.com/v1/mods/search"),
+            "https://api.fishbattery.app/v1/curseforge/mods/search"
+        );
+        assert_eq!(
+            access.url(format!("https://api.curseforge.com/v1/mods/{}/files/{}/download-url", 1, 2)),
+            "https://api.fishbattery.app/v1/curseforge/mods/1/files/2/download-url"
+        );
+        assert!(access.headers().get("x-api-key").is_none(), "no key is sent to the proxy");
+    }
+
+    #[test]
+    fn a_developer_key_calls_curseforge_directly() {
+        let access = curseforge_access_from(Some(" dev-key ".into()), Some("https://api.fishbattery.app".into())).unwrap();
+        assert_eq!(access.url("https://api.curseforge.com/v1/mods/5"), "https://api.curseforge.com/v1/mods/5");
+        assert_eq!(access.headers().get("x-api-key").unwrap(), "dev-key");
+        // A placeholder or blank key falls back to the proxy.
+        assert!(matches!(curseforge_access_from(Some("placeholder api key".into()), Some("https://x".into())), Some(CurseForgeAccess::Proxy(_))));
+        assert!(matches!(curseforge_access_from(Some("  ".into()), Some("https://x".into())), Some(CurseForgeAccess::Proxy(_))));
+        assert!(curseforge_access_from(None, None).is_none());
     }
 }
