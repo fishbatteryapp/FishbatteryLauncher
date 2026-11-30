@@ -75,8 +75,12 @@ jobs:
           workspaces: src-tauri -> target
 
       # No updater signing key here, so skip the updater archives.
+      # NO_STRIP: linuxdeploy (AppImage) strips every bundled library with an old `strip`
+      # that fails on the newer shared libraries in the bundled Java runtimes.
       - name: Build installers
-        run: npx tauri build --bundles ${{ matrix.bundles }} --config '{"bundle":{"createUpdaterArtifacts":false}}'
+        env:
+          NO_STRIP: "true"
+        run: npx tauri build --verbose --bundles ${{ matrix.bundles }} --config '{"bundle":{"createUpdaterArtifacts":false}}'
 
       - name: Check the bundled Java survived packaging
         shell: bash
