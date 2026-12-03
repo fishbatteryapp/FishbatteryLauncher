@@ -1047,8 +1047,10 @@ fn normalize_cape_tier(raw: Option<&str>) -> String {
     match raw.unwrap_or_default().trim().to_ascii_lowercase().as_str() {
         "founder" => "founder".to_string(),
         "premium" => "premium".to_string(),
-        // Earned by inviting friends. The API lists these only for players who unlocked them.
+        // Earned by inviting friends / playing a beta build. The API lists these only for
+        // players who unlocked them.
         "referral" => "referral".to_string(),
+        "beta" => "beta".to_string(),
         _ => "free".to_string(),
     }
 }
@@ -2683,6 +2685,7 @@ mod cape_tier_tests {
         assert_eq!(normalize_cape_tier(Some("Founder")), "founder");
         assert_eq!(normalize_cape_tier(Some("premium")), "premium");
         assert_eq!(normalize_cape_tier(Some(" referral ")), "referral");
+        assert_eq!(normalize_cape_tier(Some("Beta")), "beta");
         assert_eq!(normalize_cape_tier(Some("mystery")), "free");
         assert_eq!(normalize_cape_tier(None), "free");
     }

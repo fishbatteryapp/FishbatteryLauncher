@@ -126,7 +126,7 @@ declare global {
         items: Array<{
           id: string;
           name: string;
-          tier: "free" | "premium" | "founder" | "referral";
+          tier: "free" | "premium" | "founder" | "referral" | "beta";
           accountId?: string | null;
           source?: string | null;
           fileName: string;
@@ -149,7 +149,7 @@ declare global {
         items: Array<{
           id: string;
           name: string;
-          tier: "free" | "premium" | "founder" | "referral";
+          tier: "free" | "premium" | "founder" | "referral" | "beta";
           accountId?: string | null;
           source?: string | null;
           fileName: string;
