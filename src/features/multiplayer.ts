@@ -4,12 +4,13 @@ import { PlayitUiState } from "../types";
 import { appendLog } from "./logs";
 import { applyActionButtonIcons, guarded, setStatus } from "./core";
 import { backend } from "@/compat";
-import { btnImportLocalCurseForgeProfile, btnImportLocalModrinthProfile, instanceAccount, localCurseForgeProfilesHelp, localCurseForgeProfilesSelect, localModrinthProfilesHelp, localModrinthProfilesSelect, newMem, newName, playitPanelRoot, serverAddressInput, serverList, serverNameInput, viewPlayit } from "../ui/elements";
+import { btnImportLocalCurseForgeProfile, btnImportLocalModrinthProfile, btnImportLocalPrismProfile, instanceAccount, localCurseForgeProfilesHelp, localCurseForgeProfilesSelect, localModrinthProfilesHelp, localModrinthProfilesSelect, localPrismProfilesHelp, localPrismProfilesSelect, newMem, newName, playitPanelRoot, serverAddressInput, serverList, serverNameInput, viewPlayit } from "../ui/elements";
 import { buildInstanceOriginPatch, closeModal, ensureFabricApiForFabricInstance, getLaunchContextInstance, getLaunchContextInstanceId, getPreferredInstanceContext, getSelectedIconTransformPayload, renderInstances, withModalProgress } from "./instances";
 import { clearPanel, makeH3, makeInput, makeRow, makeSelect, makeToggle, showLauncherAlert } from "../ui/controls";
 import { setActionButtonIconKey } from "../ui/icons";
 import { state } from "../state";
 import { uiState } from "../uiState";
+import { trackEvent } from "./analytics";
 
 export const PLAYIT_SERVER_NOTE_PREFIX = "[playit]";
 
@@ -902,43 +903,58 @@ export function renderExternalProfileOptions(
       : `Could not resolve the default ${sourceLabel} folder.`;
 }
 
-export async function refreshExternalProfiles(source: "modrinth" | "curseforge") {
-  const result = await backend.externalProfilesList(source);
-  const profiles = Array.isArray(result?.profiles) ? result.profiles : [];
+export type ExternalProfileSource = "modrinth" | "curseforge" | "prism";
+
+// The launchers whose installed profiles can be imported, and their controls in the create modal.
+function externalSourceUi(source: ExternalProfileSource) {
   if (source === "modrinth") {
-    uiState.localModrinthProfilesCache = profiles;
-    renderExternalProfileOptions(
-      localModrinthProfilesSelect,
-      localModrinthProfilesHelp,
-      "Modrinth",
-      profiles,
-      result?.root ?? null,
-      !!result?.found
-    );
-    btnImportLocalModrinthProfile.toggleAttribute("disabled", !profiles.length);
-    return;
+    return {
+      label: "Modrinth",
+      originLabel: "Modrinth profile",
+      select: localModrinthProfilesSelect,
+      help: localModrinthProfilesHelp,
+      importBtn: btnImportLocalModrinthProfile,
+      cacheKey: "localModrinthProfilesCache" as const
+    };
   }
-  uiState.localCurseForgeProfilesCache = profiles;
-  renderExternalProfileOptions(
-    localCurseForgeProfilesSelect,
-    localCurseForgeProfilesHelp,
-    "CurseForge",
-    profiles,
-    result?.root ?? null,
-    !!result?.found
-  );
-  btnImportLocalCurseForgeProfile.toggleAttribute("disabled", !profiles.length);
+  if (source === "curseforge") {
+    return {
+      label: "CurseForge",
+      originLabel: "CurseForge profile",
+      select: localCurseForgeProfilesSelect,
+      help: localCurseForgeProfilesHelp,
+      importBtn: btnImportLocalCurseForgeProfile,
+      cacheKey: "localCurseForgeProfilesCache" as const
+    };
+  }
+  return {
+    label: "Prism Launcher",
+    originLabel: "Prism Launcher instance",
+    select: localPrismProfilesSelect,
+    help: localPrismProfilesHelp,
+    importBtn: btnImportLocalPrismProfile,
+    cacheKey: "localPrismProfilesCache" as const
+  };
 }
 
-export async function importSelectedExternalProfile(source: "modrinth" | "curseforge") {
-  const selectEl = source === "modrinth" ? localModrinthProfilesSelect : localCurseForgeProfilesSelect;
-  const profileId = String(selectEl.value || "").trim();
+export async function refreshExternalProfiles(source: ExternalProfileSource) {
+  const ui = externalSourceUi(source);
+  const result = await backend.externalProfilesList(source);
+  const profiles = Array.isArray(result?.profiles) ? result.profiles : [];
+  uiState[ui.cacheKey] = profiles;
+  renderExternalProfileOptions(ui.select, ui.help, ui.label, profiles, result?.root ?? null, !!result?.found);
+  ui.importBtn.toggleAttribute("disabled", !profiles.length);
+}
+
+export async function importSelectedExternalProfile(source: ExternalProfileSource) {
+  const ui = externalSourceUi(source);
+  const profileId = String(ui.select.value || "").trim();
   if (!profileId) {
-    alert(`Select a ${source === "modrinth" ? "Modrinth" : "CurseForge"} profile first.`);
+    alert(`Select a ${ui.label} profile first.`);
     return;
   }
   await withModalProgress(
-    `Importing ${source === "modrinth" ? "Modrinth" : "CurseForge"} profile`,
+    `Importing ${ui.label} profile`,
     "Copying profile files...",
     async (update) => {
       const res = await backend.externalProfileImport(source, profileId, {
@@ -947,6 +963,11 @@ export async function importSelectedExternalProfile(source: "modrinth" | "cursef
         memoryMb: Number(newMem.value || 4096)
       });
       if (!res?.ok) return;
+      trackEvent("instance_create", {
+        loader: String(res.instance?.loader || ""),
+        mc_version: String(res.instance?.mcVersion || ""),
+        source
+      });
       if (res.instance?.id && res.instance?.mcVersion && res.instance?.loader) {
         update?.("Preparing loader/runtime...");
         await ensureFabricApiForFabricInstance(res.instance.id, res.instance.mcVersion, res.instance.loader as LoaderKind);
@@ -954,7 +975,7 @@ export async function importSelectedExternalProfile(source: "modrinth" | "cursef
       if (res.instance?.id) {
         await backend.instancesUpdate(
           res.instance.id,
-          buildInstanceOriginPatch("imported", source, source === "modrinth" ? "Modrinth profile" : "CurseForge profile")
+          buildInstanceOriginPatch("imported", source, ui.originLabel)
         );
       }
       if (uiState.selectedCreateIconPath && res.instance?.id) {

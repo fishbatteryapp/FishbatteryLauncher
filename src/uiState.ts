@@ -47,6 +47,7 @@ export interface UiState {
   globalBusyDepth: number;
   localModrinthProfilesCache: any[];
   localCurseForgeProfilesCache: any[];
+  localPrismProfilesCache: any[];
   busy: boolean;
   modalMode: "create" | "edit";
   editInstanceId: string | null;

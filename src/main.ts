@@ -80,7 +80,7 @@ import {
   createCurseForgePanel, localModrinthProfilesHelp, localModrinthProfilesSelect,
   btnRefreshLocalModrinthProfiles, btnImportLocalModrinthProfile, localCurseForgeProfilesHelp,
   localCurseForgeProfilesSelect, btnRefreshLocalCurseForgeProfiles,
-  btnImportLocalCurseForgeProfile, providerArchiveActions, providerArchiveHelp,
+  btnImportLocalCurseForgeProfile, btnRefreshLocalPrismProfiles, btnImportLocalPrismProfile, providerArchiveActions, providerArchiveHelp,
   providerSearchInput, btnProviderSearch, providerResultsLabel, providerSearchResults,
   btnProviderImportArchive, modrinthSearchInput, btnModrinthSearch, modrinthResultsLabel,
   modrinthSearchResults, instanceContentSearchKind, instanceContentSearchInput,
@@ -157,6 +157,7 @@ uiState.modalBusyDepth = 0;
 uiState.globalBusyDepth = 0;
 uiState.localModrinthProfilesCache = [];
 uiState.localCurseForgeProfilesCache = [];
+uiState.localPrismProfilesCache = [];
 
 uiState.busy = false;
 uiState.modalMode = "create";
@@ -797,6 +798,16 @@ btnImportLocalModrinthProfile.onclick = () =>
 btnImportLocalCurseForgeProfile.onclick = () =>
   guarded(async () => {
     await importSelectedExternalProfile("curseforge");
+  });
+
+btnRefreshLocalPrismProfiles.onclick = () =>
+  guarded(async () => {
+    await refreshExternalProfiles("prism");
+  });
+
+btnImportLocalPrismProfile.onclick = () =>
+  guarded(async () => {
+    await importSelectedExternalProfile("prism");
   });
 btnImportInstanceArchiveIntoCurrent.onclick = () =>
   guarded(async () => {
