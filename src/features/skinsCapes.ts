@@ -162,8 +162,9 @@ export function setOfficialCapeStateCache(accountId: string, state: any) {
 }
 
 // Local cape tier label.
-export function localCapeTierLabel(tier: "free" | "premium" | "founder") {
+export function localCapeTierLabel(tier: "free" | "premium" | "founder" | "referral") {
   if (tier === "founder") return "Founder";
+  if (tier === "referral") return "Referral";
   if (tier === "premium") return "Premium";
   return "Free";
 }
@@ -664,7 +665,8 @@ export async function renderCapesView(forceRefresh = false, officialStateOverrid
     const sourceRank = (item: any) => (item?.source === "custom" ? -1 : 0);
     const sourceOrder = sourceRank(a) - sourceRank(b);
     if (sourceOrder !== 0) return sourceOrder;
-    const rank = (tier: "free" | "premium" | "founder") => (tier === "free" ? 0 : tier === "premium" ? 1 : 2);
+    const rank = (tier: "free" | "premium" | "founder" | "referral") =>
+      tier === "free" ? 0 : tier === "referral" ? 1 : tier === "premium" ? 2 : 3;
     const tierOrder = rank(a.tier) - rank(b.tier);
     if (tierOrder !== 0) return tierOrder;
     return String(a.name || "").localeCompare(String(b.name || ""));
