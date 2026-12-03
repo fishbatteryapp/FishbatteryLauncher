@@ -17,6 +17,7 @@ import { refreshSidebarCharacterPreview, renderCapesView } from "./skinsCapes";
 import { renderHomeView } from "./home";
 import { state } from "../state";
 import { uiState } from "../uiState";
+import { trackEvent } from "./analytics";
 
 // Small DOM helper (keeps your current style)
 
@@ -503,6 +504,7 @@ export async function bootLauncher() {
     }
     await revealStartupShell();
   }
+  trackEvent("app_open");
   await refreshPromise;
   void promptLauncherSignInOnStartup();
 }

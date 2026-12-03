@@ -108,6 +108,7 @@ import { buildModUpdateSummary, pickAndAdd, renderCompatibilityGuidance, renderI
 import { disablePlayitAutoTunnelForInstance, findPreferredServerTarget, handleDetectedLanPort, importSelectedExternalProfile, isPlayitLanWorldClosedLog, parsePlayitLanPortFromLog, refreshExternalProfiles, renderServerEntries, resetPlayitAutoTunnelState } from "./features/multiplayer";
 import { renderAccounts } from "./features/accounts";
 import { renderInstanceWorldsPage, setInstanceWorldsFilter } from "./features/worldsSync";
+import { trackEvent } from "./features/analytics";
 
 uiState.skinview3dModulePromise = null;
 applyActionButtonIcons();
@@ -695,6 +696,7 @@ btnCreateImportNow.onclick = () =>
       // Fast-path import button in create modal.
       const res = await backend.instancesImport();
       if (!res.ok || res.canceled) return;
+      trackEvent("modpack_install", { source: "archive", loader: String(res.instance?.loader || "") });
       if (res.instance?.id && res.instance?.mcVersion && res.instance?.loader) {
         update?.("Preparing loader/runtime...");
         await ensureFabricApiForFabricInstance(res.instance.id, res.instance.mcVersion, res.instance.loader as LoaderKind);
@@ -734,6 +736,7 @@ btnProviderImportArchive.onclick = () =>
       }
     });
     if (!res.ok || res.canceled) return;
+    trackEvent("modpack_install", { source: provider, loader: String(res.result?.instance?.loader || "") });
     if (res.result?.instance?.id) {
       await backend.instancesUpdate(
         res.result.instance.id,
@@ -929,6 +932,7 @@ modalCreate.onclick = () =>
         await withModalProgress("Importing modpack", "Selecting archive...", async (update) => {
           const res = await backend.instancesImport();
           if (!res.ok || res.canceled) return;
+          trackEvent("modpack_install", { source: "archive", loader: String(res.instance?.loader || "") });
           if (res.instance?.id && res.instance?.mcVersion && res.instance?.loader) {
             update?.("Preparing loader/runtime...");
             await ensureFabricApiForFabricInstance(res.instance.id, res.instance.mcVersion, res.instance.loader as LoaderKind);
@@ -994,6 +998,7 @@ modalCreate.onclick = () =>
                 );
               }
               if (installed?.instance?.id) {
+                trackEvent("modpack_install", { source: String(uiState.createSource), loader: String(installed.instance?.loader || "") });
                 await backend.instancesUpdate(
                   installed.instance.id,
                   buildInstanceOriginPatch("modpack", uiState.createSource, titleCaseWords(uiState.createSource))
@@ -1050,6 +1055,7 @@ modalCreate.onclick = () =>
               await ensureFabricApiForFabricInstance(res.instance.id, res.instance.mcVersion, res.instance.loader as LoaderKind);
             }
             if (res.instance?.id) {
+              trackEvent("modpack_install", { source: "modrinth", loader: String(res.instance?.loader || "") });
               await backend.instancesUpdate(res.instance.id, buildInstanceOriginPatch("modpack", "modrinth", "Modrinth"));
               update("Applying icon");
               if (uiState.selectedCreateIconPath) {
@@ -1123,6 +1129,7 @@ modalCreate.onclick = () =>
                 memoryMb: Number(newMem.value || 4096)
               });
               if (created.instance?.id) {
+                trackEvent("instance_create", { loader: String(loader), mc_version: String(mcVersion), source: "preset" });
                 await backend.instancesUpdate(created.instance.id, {
                   ...buildInstanceOriginPatch("custom", "fishbattery", "Fishbattery preset"),
                   accountId: instanceAccount.value || null,
@@ -1198,6 +1205,7 @@ modalCreate.onclick = () =>
         update?.("Creating instance files...");
         setStatus("Creating instance...");
         await backend.instancesCreate(cfg);
+        trackEvent("instance_create", { loader: String(loader), mc_version: String(mcVersion), source: "custom" });
 
         if (uiState.selectedCreateIconPath) {
           update?.("Applying icon...");
