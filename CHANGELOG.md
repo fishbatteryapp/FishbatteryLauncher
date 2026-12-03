@@ -9,6 +9,7 @@ Beta release. Install it from the GitHub release page: launchers on v0.7.0 and o
 - Shared capes: other Fishbattery players see your launcher cape in-game, and you see theirs (Fabric and Quilt, Minecraft 1.20+, with Cape Bridge 1.4.0). Turn sharing off in **Skin & Capes**.
 - Referral capes: invite friends from your account page on fishbattery.app to unlock capes. They show up as **Referral** in the cape picker.
 - Sign in to your Fishbattery account with Google.
+- **Send feedback** in the sidebar: report a bug or suggest an idea straight from the launcher, signed in or anonymously.
 - A **Versions** dialog for cloud-synced worlds, to download or restore an earlier upload.
 - Download progress, with game files downloaded in parallel.
 - Anonymous usage statistics (app opens, launches, installs; no personal data) with an opt-out in **Settings → General → Privacy**.

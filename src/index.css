@@ -1827,6 +1827,44 @@ pre{
   gap: 8px;
 }
 
+/* Send feedback dialog */
+.feedbackDialog{
+  width: min(520px, calc(100vw - 24px));
+}
+.feedbackField{
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.feedbackMessage{
+  resize: vertical;
+  min-height: 120px;
+  max-height: 50vh;
+  font: inherit;
+  line-height: 1.4;
+}
+.feedbackCounter{
+  justify-self: end;
+  font-size: 11px;
+}
+.feedbackNote{
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.feedbackError{
+  margin: 0;
+  font-size: 13px;
+  color: #ff8a8a;
+}
+.sidebarFeedbackNav button{
+  color: var(--muted);
+}
+.sidebarFeedbackNav button:hover{
+  color: var(--text);
+}
+
 .modal{
   width: min(980px, calc(100vw - 28px));
   height: calc(100vh - 28px);
