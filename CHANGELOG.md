@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **Send feedback** in the sidebar: report a bug or suggest an idea straight from the launcher, signed in or anonymously.
+
 ## v0.8.0-beta.1 - 2026-12-03
 
 Beta release. Install it from the GitHub release page: launchers on v0.7.0 and older don't receive beta updates automatically.

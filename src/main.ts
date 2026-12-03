@@ -33,7 +33,7 @@ import {
   $, logsEl, statusText, winBtnMin, winBtnMax, winBtnClose, windowTopbar, windowTopbarPill,
   startupSplash, startupSplashTitle, startupSplashDetail, appShell, instancesGrid, searchInstances,
   sortInstances, groupInstances, filterInstances, libraryTopbarTools, libraryResultsMeta, navHome,
-  navLibrary, navCapes, navPlayit, navSettings, sidebarCapesPreview, sidebarCapesPreviewHost,
+  navLibrary, navCapes, navPlayit, navSettings, navFeedback, sidebarCapesPreview, sidebarCapesPreviewHost,
   sidebarSponsored, sidebarSponsoredBy, sidebarSponsoredMedia, sidebarSponsoredFrame,
   sidebarSponsoredMediaImg, sidebarSponsoredTitle, sidebarSponsoredBody, sidebarSponsoredMediaText,
   sidebarSponsoredNote, sidebarSponsoredCta, sidebarSponsoredUpgrade, consentBanner, consentAccept,
@@ -109,6 +109,7 @@ import { disablePlayitAutoTunnelForInstance, findPreferredServerTarget, handleDe
 import { renderAccounts } from "./features/accounts";
 import { renderInstanceWorldsPage, setInstanceWorldsFilter } from "./features/worldsSync";
 import { trackEvent } from "./features/analytics";
+import { showFeedbackDialog } from "./features/feedback";
 
 uiState.skinview3dModulePromise = null;
 applyActionButtonIcons();
@@ -359,6 +360,7 @@ navLibrary.onclick = () => {
 navCapes.onclick = () => setView("capes");
 navPlayit.onclick = () => setView("playit");
 navSettings.onclick = () => setView("settings");
+navFeedback.onclick = () => void showFeedbackDialog();
 
 accountBtn.onclick = () => accountDropdown.classList.toggle("open");
 accountAdd.onclick = () =>

@@ -26,6 +26,7 @@ export const navLibrary = $("navLibrary");
 export const navCapes = $("navCapes");
 export const navPlayit = $("navPlayit");
 export const navSettings = $("navSettings");
+export const navFeedback = $("navFeedback");
 export const sidebarCapesPreview = $("sidebarCapesPreview");
 export const sidebarCapesPreviewHost = $("sidebarCapesPreviewHost");
 export const sidebarSponsored = $("sidebarSponsored");

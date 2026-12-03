@@ -764,3 +764,38 @@ export async function hasLauncherFounderAccess(): Promise<boolean> {
     return false;
   }
 }
+
+export type LauncherFeedbackInput = {
+  category: "bug" | "idea" | "other";
+  message: string;
+  contact?: string;
+  launcherVersion?: string;
+  platform?: string;
+};
+
+// Display name of the signed-in Fishbattery account, read locally (no network), or null.
+export function launcherSignedInName(): string | null {
+  if (!loadSession()?.accessToken) return null;
+  const db = readDb();
+  const active = db.accounts.find((a) => a.id === db.activeAccountId) || db.accounts[0];
+  return active ? String(active.displayName || active.email || "").trim() || null : null;
+}
+
+// "Send feedback". Linked to the signed-in account when there is one; otherwise (or if the
+// session can't be refreshed) sent anonymously, so a report is never lost to a sign-in problem.
+export async function launcherSendFeedback(input: LauncherFeedbackInput): Promise<{ id: string }> {
+  let accessToken: string | undefined;
+  if (loadSession()?.accessToken) {
+    try {
+      accessToken = (await getFreshSession()).accessToken;
+    } catch {
+      accessToken = undefined;
+    }
+  }
+  const response = await requestAuth("/v1/feedback", {
+    method: "POST",
+    body: { ...input },
+    accessToken
+  });
+  return { id: String((response as { id?: unknown }).id ?? "") };
+}

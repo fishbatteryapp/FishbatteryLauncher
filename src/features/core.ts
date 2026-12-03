@@ -2,7 +2,7 @@
 import { ActionButtonIconKey, ICON_ASSETS, JOIN_BUTTON_ICON_PATH, setActionButtonIconKey, setButtonAssetIcon, setButtonIcon } from "../ui/icons";
 import { AppSettings } from "../types";
 import { SETTINGS_KEY, defaultSettings, getSettings, renderSettingsPanels } from "./settings";
-import { actionBusyBanner, actionBusyDetail, actionBusyTitle, appShell, btnAnalyzeLogs, btnApplyDiagnosisFix, btnBrowseInstanceContent, btnClearLogs, btnCopyDiagnosisReport, btnCreate, btnImport, btnJoinPreferred, btnQuickLaunchLatestVanilla, discoverBackBtn, instanceAddServerBtn, instanceBackBtn, instanceEditBtn, instanceOpenFolderBtn, instanceOpenWorldFolderBtn, instancePlayBtn, instanceRefreshContentBtn, instanceRefreshWorldsBtn, instanceUpdateContentBtn, instanceUploadFilesBtn, navCapes, navHome, navLibrary, navPlayit, navSettings, sidebarCapesPreview, startupSplash, startupSplashDetail, startupSplashTitle, statusText, viewCapes, viewDiscover, viewHome, viewInstance, viewLibrary, viewPlayit, viewSettings, winBtnMax, windowTopbar } from "../ui/elements";
+import { actionBusyBanner, actionBusyDetail, actionBusyTitle, appShell, btnAnalyzeLogs, btnApplyDiagnosisFix, btnBrowseInstanceContent, btnClearLogs, btnCopyDiagnosisReport, btnCreate, btnImport, btnJoinPreferred, btnQuickLaunchLatestVanilla, discoverBackBtn, instanceAddServerBtn, instanceBackBtn, instanceEditBtn, instanceOpenFolderBtn, instanceOpenWorldFolderBtn, instancePlayBtn, instanceRefreshContentBtn, instanceRefreshWorldsBtn, instanceUpdateContentBtn, instanceUploadFilesBtn, navCapes, navHome, navFeedback, navLibrary, navPlayit, navSettings, sidebarCapesPreview, startupSplash, startupSplashDetail, startupSplashTitle, statusText, viewCapes, viewDiscover, viewHome, viewInstance, viewLibrary, viewPlayit, viewSettings, winBtnMax, windowTopbar } from "../ui/elements";
 import { appendLog } from "./logs";
 import { backend } from "@/compat";
 import { cssColorToHex, idealSymbolColor } from "../ui/theme";
@@ -58,6 +58,7 @@ export function applyActionButtonIcons() {
   setButtonAssetIcon(navCapes as HTMLButtonElement, ICON_ASSETS.capes);
   setButtonAssetIcon(navPlayit as HTMLButtonElement, ICON_ASSETS.multiplayer);
   setButtonAssetIcon(navSettings as HTMLButtonElement, ICON_ASSETS.gear);
+  setButtonAssetIcon(navFeedback as HTMLButtonElement, ICON_ASSETS.feedback);
   setDynamicButtonIcon("settingsThemePickBackgroundBtn", "upload");
   setDynamicButtonIcon("settingsThemeClearBackgroundBtn", "trash");
   setDynamicButtonIcon("settingsThemeResetBtn", "refresh");

@@ -90,5 +90,6 @@ export const ICON_ASSETS = {
   warning: "/Icons/warning-icon.svg",
   copy: "/Icons/copy-icon.svg",
   discord: "/Icons/discord-icon.svg",
-  web: "/Icons/web-icon.svg"
+  web: "/Icons/web-icon.svg",
+  feedback: "/Icons/feedback-icon.svg"
 } as const;
