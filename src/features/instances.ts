@@ -2500,7 +2500,11 @@ export function setCreateSource(next: "custom" | "import" | "modrinth" | "cursef
     createSourceHint.textContent = "Import an existing instance/pack archive.";
     updateCreateFlowHeader();
     void guarded(async () => {
-      await Promise.all([refreshExternalProfiles("modrinth"), refreshExternalProfiles("curseforge")]);
+      await Promise.all([
+        refreshExternalProfiles("modrinth"),
+        refreshExternalProfiles("curseforge"),
+        refreshExternalProfiles("prism")
+      ]);
     });
     return;
   }

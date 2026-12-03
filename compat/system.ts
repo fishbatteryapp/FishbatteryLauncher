@@ -126,9 +126,9 @@ const phase4Commands: Record<string, (...args: unknown[]) => Promise<unknown>> =
   instanceWorldsList: (instanceId: string) => invoke("instance_worlds_list", { instanceId }),
   instancesExport: (id: string) => invoke("instances_export", { id }),
   instancesImport: () => invoke("instances_import"),
-  externalProfilesList: (source: "modrinth" | "curseforge") => invoke("external_profiles_list", { source }),
+  externalProfilesList: (source: "modrinth" | "curseforge" | "prism") => invoke("external_profiles_list", { source }),
   externalProfileImport: (
-    source: "modrinth" | "curseforge",
+    source: "modrinth" | "curseforge" | "prism",
     profileId: string,
     defaults?: { name?: string; accountId?: string | null; memoryMb?: number }
   ) => invoke("external_profile_import", { source, profileId, defaults }),

@@ -514,18 +514,204 @@ fn dirs_home_dir() -> Option<PathBuf> {
         .or_else(|| std::env::var_os("HOME").map(PathBuf::from))
 }
 
-fn external_profiles_root(source: &str) -> Option<PathBuf> {
+// Where each OS keeps per-user app data: %APPDATA% on Windows, ~/Library/Application Support on
+// macOS, $XDG_DATA_HOME (or ~/.local/share) on Linux.
+fn app_data_roots() -> Vec<PathBuf> {
+    let mut roots = Vec::new();
+    if cfg!(target_os = "windows") {
+        roots.extend(roaming_root());
+    } else if cfg!(target_os = "macos") {
+        roots.extend(dirs_home_dir().map(|home| home.join("Library").join("Application Support")));
+    } else {
+        roots.extend(
+            std::env::var_os("XDG_DATA_HOME")
+                .map(PathBuf::from)
+                .filter(|p| p.is_absolute()),
+        );
+        roots.extend(dirs_home_dir().map(|home| home.join(".local").join("share")));
+    }
+    roots
+}
+
+// Data folders of the launchers we can import from, most likely first.
+fn external_launcher_dirs(source: &str) -> Vec<PathBuf> {
+    let mut dirs = Vec::new();
     match source {
         "curseforge" => {
-            dirs_home_dir().map(|home| home.join("curseforge").join("minecraft").join("Instances"))
+            if let Some(home) = dirs_home_dir() {
+                dirs.push(home.join("curseforge").join("minecraft"));
+                dirs.push(home.join("Documents").join("curseforge").join("minecraft"));
+            }
         }
-        "modrinth" => roaming_root().map(|root| root.join("ModrinthApp").join("profiles")),
-        _ => None,
+        "modrinth" => {
+            for root in app_data_roots() {
+                dirs.push(root.join("ModrinthApp"));
+            }
+        }
+        "prism" => {
+            for root in app_data_roots() {
+                dirs.push(root.join("PrismLauncher"));
+            }
+            if cfg!(target_os = "linux") {
+                if let Some(home) = dirs_home_dir() {
+                    // Flatpak install.
+                    dirs.push(
+                        home.join(".var")
+                            .join("app")
+                            .join("org.prismlauncher.PrismLauncher")
+                            .join("data")
+                            .join("PrismLauncher"),
+                    );
+                }
+            }
+        }
+        _ => {}
+    }
+    dirs
+}
+
+// Prism keeps instances in "instances" unless prismlauncher.cfg sets InstanceDir.
+fn prism_instances_dir(launcher_dir: &Path) -> PathBuf {
+    let configured = fs::read_to_string(launcher_dir.join("prismlauncher.cfg"))
+        .ok()
+        .and_then(|text| ini_value(&text, "InstanceDir"))
+        .filter(|v| !v.is_empty());
+    match configured {
+        Some(dir) => {
+            let path = PathBuf::from(&dir);
+            if path.is_absolute() {
+                path
+            } else {
+                launcher_dir.join(path)
+            }
+        }
+        None => launcher_dir.join("instances"),
     }
 }
 
+fn profiles_dir_for(source: &str, launcher_dir: &Path) -> PathBuf {
+    match source {
+        "curseforge" => launcher_dir.join("Instances"),
+        "modrinth" => launcher_dir.join("profiles"),
+        "prism" => prism_instances_dir(launcher_dir),
+        _ => launcher_dir.to_path_buf(),
+    }
+}
+
+// The first profiles folder that exists, or else the most likely one (shown as "not found").
+fn external_profiles_root(source: &str) -> Option<PathBuf> {
+    let candidates: Vec<PathBuf> = external_launcher_dirs(source)
+        .iter()
+        .map(|dir| profiles_dir_for(source, dir))
+        .collect();
+    candidates
+        .iter()
+        .find(|p| p.is_dir())
+        .cloned()
+        .or_else(|| candidates.first().cloned())
+}
+
 fn modrinth_app_db_path() -> Option<PathBuf> {
-    roaming_root().map(|root| root.join("ModrinthApp").join("app.db"))
+    external_launcher_dirs("modrinth")
+        .into_iter()
+        .map(|dir| dir.join("app.db"))
+        .find(|p| p.exists())
+}
+
+// Reads `key=value` from a Qt-style INI file (Prism's instance.cfg / prismlauncher.cfg).
+fn ini_value(text: &str, key: &str) -> Option<String> {
+    for line in text.lines() {
+        let Some((k, v)) = line.split_once('=') else {
+            continue;
+        };
+        if k.trim() == key {
+            let v = v.trim();
+            let v = v
+                .strip_prefix('"')
+                .and_then(|x| x.strip_suffix('"'))
+                .unwrap_or(v);
+            return Some(v.to_string());
+        }
+    }
+    None
+}
+
+// Prism Launcher / MultiMC instance: instance.cfg (name, icon) + mmc-pack.json (components).
+fn parse_prism_profile_meta(dir: &Path, fallback_name: &str) -> ExternalProfileMeta {
+    let cfg = fs::read_to_string(dir.join("instance.cfg")).unwrap_or_default();
+    let name = ini_value(&cfg, "name")
+        .filter(|v| !v.trim().is_empty())
+        .unwrap_or_else(|| fallback_name.to_string());
+
+    let mut mc_version: Option<String> = None;
+    let mut loader = "vanilla".to_string();
+    let mut loader_version: Option<String> = None;
+    if let Ok(raw) = fs::read_to_string(dir.join("mmc-pack.json")) {
+        if let Ok(pack) = serde_json::from_str::<Value>(&raw) {
+            for component in pack
+                .get("components")
+                .and_then(|v| v.as_array())
+                .into_iter()
+                .flatten()
+            {
+                let uid = component.get("uid").and_then(|v| v.as_str()).unwrap_or("");
+                let version = component
+                    .get("version")
+                    .or_else(|| component.get("cachedVersion"))
+                    .and_then(|v| v.as_str())
+                    .map(str::trim)
+                    .filter(|v| !v.is_empty())
+                    .map(str::to_string);
+                let kind = match uid {
+                    "net.minecraft" => {
+                        mc_version = version;
+                        continue;
+                    }
+                    "net.fabricmc.fabric-loader" => "fabric",
+                    "org.quiltmc.quilt-loader" => "quilt",
+                    "net.minecraftforge" => "forge",
+                    "net.neoforged" => "neoforge",
+                    _ => continue,
+                };
+                loader = kind.to_string();
+                loader_version = version;
+            }
+        }
+    }
+    // Prism stores the bare Forge version ("47.2.0"); Forge's maven uses "<mc>-<forge>".
+    if loader == "forge" {
+        if let (Some(mc), Some(v)) = (mc_version.as_ref(), loader_version.as_ref()) {
+            if !v.contains('-') {
+                loader_version = Some(format!("{mc}-{v}"));
+            }
+        }
+    }
+
+    // Custom icons live in the launcher's icons folder, named by iconKey; built-in keys have no file.
+    let icon_path = ini_value(&cfg, "iconKey")
+        .filter(|key| !key.is_empty() && !key.contains(['/', '\\']) && key != "default")
+        .and_then(|key| {
+            let icons = dir.parent()?.parent()?.join("icons");
+            ["", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".ico"]
+                .iter()
+                .map(|ext| icons.join(format!("{key}{ext}")))
+                .find(|p| p.is_file())
+        });
+
+    let content_root = [".minecraft", "minecraft"]
+        .iter()
+        .map(|sub| dir.join(sub))
+        .find(|p| p.is_dir())
+        .unwrap_or_else(|| dir.join(".minecraft"));
+
+    ExternalProfileMeta {
+        name,
+        mc_version,
+        loader,
+        loader_version,
+        icon_path,
+        content_root,
+    }
 }
 
 fn parse_loader_from_text(raw: &str) -> (String, Option<String>) {
@@ -835,6 +1021,7 @@ fn read_external_profile_meta(
     match source {
         "curseforge" => parse_curseforge_profile_meta(dir, fallback_name),
         "modrinth" => parse_modrinth_profile_meta(dir, fallback_name),
+        "prism" => parse_prism_profile_meta(dir, fallback_name),
         _ => ExternalProfileMeta {
             name: fallback_name.to_string(),
             mc_version: None,
@@ -2516,7 +2703,10 @@ pub async fn external_profile_import(
         .ok_or_else(|| "external_profile_import: missing created instance id".to_string())?
         .to_string();
     let out_root = instance_dir(&app, &created_id)?;
-    copy_profile_content_recursive(&profile_meta.content_root, &out_root)?;
+    // A Prism instance that was never launched has no .minecraft folder yet: nothing to copy.
+    if profile_meta.content_root.is_dir() {
+        copy_profile_content_recursive(&profile_meta.content_root, &out_root)?;
+    }
 
     if let Some(icon_path) = profile_meta.icon_path.as_ref() {
         let _ = instances_set_icon_from_file(
@@ -10520,5 +10710,81 @@ mod curseforge_access_tests {
         assert!(matches!(curseforge_access_from(Some("placeholder api key".into()), Some("https://x".into())), Some(CurseForgeAccess::Proxy(_))));
         assert!(matches!(curseforge_access_from(Some("  ".into()), Some("https://x".into())), Some(CurseForgeAccess::Proxy(_))));
         assert!(curseforge_access_from(None, None).is_none());
+    }
+}
+
+#[cfg(test)]
+mod external_profile_tests {
+    use super::*;
+
+    fn scratch_dir(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir()
+            .join("fishbattery-external-profile-tests")
+            .join(format!("{name}-{}-{}", std::process::id(), now_ms()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn ini_values_are_read_and_unquoted() {
+        let text = "[General]\nInstanceType=OneSix\nname=\"My Pack\"\niconKey=custom_icon\n";
+        assert_eq!(ini_value(text, "name").as_deref(), Some("My Pack"));
+        assert_eq!(ini_value(text, "iconKey").as_deref(), Some("custom_icon"));
+        assert_eq!(ini_value(text, "missing"), None);
+    }
+
+    #[test]
+    fn prism_instance_with_forge_is_parsed() {
+        let launcher = scratch_dir("prism-forge");
+        let inst = launcher.join("instances").join("Better Pack");
+        fs::create_dir_all(inst.join(".minecraft").join("mods")).unwrap();
+        fs::create_dir_all(launcher.join("icons")).unwrap();
+        fs::write(launcher.join("icons").join("pack_icon.png"), b"png").unwrap();
+        fs::write(inst.join("instance.cfg"), "[General]\nname=Better Pack 2\niconKey=pack_icon\n").unwrap();
+        fs::write(
+            inst.join("mmc-pack.json"),
+            r#"{"components":[{"uid":"org.lwjgl3","version":"3.3.1"},{"uid":"net.minecraft","version":"1.20.1"},{"uid":"net.minecraftforge","version":"47.2.0"}],"formatVersion":1}"#,
+        )
+        .unwrap();
+
+        let meta = parse_prism_profile_meta(&inst, "Better Pack");
+        assert_eq!(meta.name, "Better Pack 2");
+        assert_eq!(meta.mc_version.as_deref(), Some("1.20.1"));
+        assert_eq!(meta.loader, "forge");
+        assert_eq!(meta.loader_version.as_deref(), Some("1.20.1-47.2.0"));
+        assert_eq!(meta.icon_path, Some(launcher.join("icons").join("pack_icon.png")));
+        assert_eq!(meta.content_root, inst.join(".minecraft"));
+        let _ = fs::remove_dir_all(&launcher);
+    }
+
+    #[test]
+    fn prism_instance_with_fabric_and_no_icon_or_game_folder() {
+        let launcher = scratch_dir("prism-fabric");
+        let inst = launcher.join("instances").join("Fabric Test");
+        fs::create_dir_all(&inst).unwrap();
+        fs::write(inst.join("instance.cfg"), "name=Fabric Test\niconKey=grass\n").unwrap();
+        fs::write(
+            inst.join("mmc-pack.json"),
+            r#"{"components":[{"uid":"net.minecraft","cachedVersion":"1.21.1"},{"uid":"net.fabricmc.intermediary","version":"1.21.1"},{"uid":"net.fabricmc.fabric-loader","version":"0.16.9"}]}"#,
+        )
+        .unwrap();
+
+        let meta = parse_prism_profile_meta(&inst, "Fabric Test");
+        assert_eq!(meta.mc_version.as_deref(), Some("1.21.1"));
+        assert_eq!(meta.loader, "fabric");
+        assert_eq!(meta.loader_version.as_deref(), Some("0.16.9"));
+        assert_eq!(meta.icon_path, None);
+        assert!(!meta.content_root.is_dir());
+        let _ = fs::remove_dir_all(&launcher);
+    }
+
+    #[test]
+    fn prism_custom_instance_dir_is_respected() {
+        let launcher = scratch_dir("prism-cfg");
+        assert_eq!(prism_instances_dir(&launcher), launcher.join("instances"));
+        fs::write(launcher.join("prismlauncher.cfg"), "InstanceDir=my-instances\n").unwrap();
+        assert_eq!(prism_instances_dir(&launcher), launcher.join("my-instances"));
+        let _ = fs::remove_dir_all(&launcher);
     }
 }

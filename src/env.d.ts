@@ -703,7 +703,7 @@ declare global {
           }
         | { ok: false; canceled: true }
       >;
-      externalProfilesList: (source: "modrinth" | "curseforge") => Promise<{
+      externalProfilesList: (source: "modrinth" | "curseforge" | "prism") => Promise<{
         ok: true;
         source: string;
         root: string;
@@ -711,7 +711,7 @@ declare global {
         profiles: any[];
       }>;
       externalProfileImport: (
-        source: "modrinth" | "curseforge",
+        source: "modrinth" | "curseforge" | "prism",
         profileId: string,
         defaults?: { name?: string; accountId?: string | null; memoryMb?: number }
       ) => Promise<{
