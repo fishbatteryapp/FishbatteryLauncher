@@ -20,6 +20,7 @@ import { renderInstanceWorldsPage } from "./worldsSync";
 import { renderInteractiveCharacterPreview } from "./skinsCapes";
 import { state } from "../state";
 import { uiState } from "../uiState";
+import { trackEvent } from "./analytics";
 
 export function applyCreateFlowButtonIcons() {
   setButtonAssetIcon(btnCreateFlowBack as HTMLButtonElement | null, ICON_ASSETS.back);
@@ -1694,6 +1695,7 @@ export async function launchForInstance(inst: any, serverAddress?: string) {
     });
     if (launchRes?.ok) {
       keepLaunchPending = true;
+      trackEvent("instance_launch", { loader: String(inst.loader || ""), mc_version: String(inst.mcVersion || "") });
       recordHomeUsage(HOME_INSTANCE_USAGE_KEY, {
         id: String(inst.id || ""),
         label: String(inst.name || "Instance"),
@@ -2422,6 +2424,7 @@ export async function quickLaunchLatestVanillaClient() {
 
     update?.("Preparing runtime...");
     await backend.loaderInstall(id, mcVersion, "vanilla");
+    trackEvent("instance_create", { loader: "vanilla", mc_version: mcVersion, source: "quick" });
     await backend.instancesSetIconFallback(id, name, "green");
 
     update?.("Refreshing library...");

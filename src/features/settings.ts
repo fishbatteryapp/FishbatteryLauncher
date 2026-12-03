@@ -46,6 +46,7 @@ export const defaultSettings: AppSettings = {
   cloudSyncAuto: true,
   cloudSyncConflictPolicy: "ask",
   adsConsent: "unknown",
+  usageStats: true,
   librarySortMode: "recent",
   libraryGroupMode: "type",
   libraryFilterMode: "all",
@@ -104,6 +105,7 @@ export function getSettings(): AppSettings {
         : "ask";
     const adsConsent =
       raw.adsConsent === "granted" || raw.adsConsent === "denied" ? raw.adsConsent : "unknown";
+    const usageStats = raw.usageStats !== false;
     const librarySortMode = INSTANCE_SORT_MODE_SET.has(raw.librarySortMode as InstanceSortMode)
       ? (raw.librarySortMode as InstanceSortMode)
       : defaultSettings.librarySortMode;
@@ -165,6 +167,7 @@ export function getSettings(): AppSettings {
       cloudSyncAuto,
       cloudSyncConflictPolicy,
       adsConsent,
+      usageStats,
       librarySortMode,
       libraryGroupMode,
       libraryFilterMode,
@@ -418,6 +421,18 @@ export function renderSettingsPanels() {
     (inp as any).type = "number";
     (inp as any).step = "256";
     row.appendChild(inp);
+    settingsPanelGeneral.appendChild(row);
+  }
+
+  settingsPanelGeneral.appendChild(makeH3("Privacy"));
+
+  {
+    const { row } = makeRow(
+      "Share anonymous usage statistics",
+      "Sends which features are used (for example launches and new instances), your OS and the launcher version. No account, IP address, device ID or instance names are stored."
+    );
+    const sw = makeSwitch(s.usageStats, (v) => setSettings({ usageStats: v }));
+    row.appendChild(sw);
     settingsPanelGeneral.appendChild(row);
   }
 

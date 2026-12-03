@@ -218,6 +218,7 @@ export type AppSettings = {
   cloudSyncAuto: boolean;
   cloudSyncConflictPolicy: "ask" | "newer-wins" | "prefer-local" | "prefer-cloud";
   adsConsent: "unknown" | "granted" | "denied";
+  usageStats: boolean;
   librarySortMode: "recent" | "name" | "version" | "loader";
   libraryGroupMode: "type" | "source" | "loader" | "version" | "sync" | "none";
   libraryFilterMode: "all" | "custom" | "modpack" | "imported" | "synced" | "local-only";
