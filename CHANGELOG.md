@@ -27,6 +27,7 @@ Beta release. Install it from the GitHub release page: launchers on v0.7.0 and o
 - Cloud world sync is safe against data loss, and pulling sync state works correctly.
 - Downloads are checked against their published hashes and written atomically, so an interrupted download can't leave a broken file.
 - A crash ("renderCompatibilityState is not defined") after a Cape Bridge-only update.
+- The launcher only installs the Cape Bridge jar built for the instance's exact Minecraft version and loader, never a jar for another version.
 
 ## v0.7.0 - 2026-03-28
 

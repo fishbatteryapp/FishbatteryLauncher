@@ -6652,30 +6652,16 @@ pub async fn mods_sync_bridge(
         .and_then(|v| v.as_array())
         .ok_or_else(|| "mods:syncBridge: malformed GitHub release payload".to_string())?;
     let loader_hint = if loader == "quilt" { "quilt" } else { "fabric" };
-    let desired = assets
+    let names: Vec<&str> = assets
         .iter()
-        .find(|a| {
-            let name = a
-                .get("name")
-                .and_then(|v| v.as_str())
-                .unwrap_or("")
-                .to_ascii_lowercase();
-            name.ends_with(".jar")
-                && name.contains(&mc.to_ascii_lowercase())
-                && name.contains(loader_hint)
-        })
-        .or_else(|| {
-            assets.iter().find(|a| {
-                let name = a
-                    .get("name")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("")
-                    .to_ascii_lowercase();
-                name.ends_with(".jar") && name.contains(loader_hint)
-            })
-        })
+        .map(|a| a.get("name").and_then(|v| v.as_str()).unwrap_or(""))
+        .collect();
+    // Only the jar built for exactly this Minecraft version and loader: a jar for another
+    // version can crash the game (Fabric refuses mods for the wrong Minecraft version).
+    let desired = pick_bridge_asset(&names, &mc, loader_hint)
+        .map(|i| &assets[i])
         .ok_or_else(|| {
-            "mods:syncBridge: No suitable bridge JAR found in release assets".to_string()
+            format!("mods:syncBridge: no Cape Bridge jar for Minecraft {mc} ({loader_hint}) in the latest release")
         })?;
 
     let asset_name = desired
@@ -10786,5 +10772,43 @@ mod external_profile_tests {
         fs::write(launcher.join("prismlauncher.cfg"), "InstanceDir=my-instances\n").unwrap();
         assert_eq!(prism_instances_dir(&launcher), launcher.join("my-instances"));
         let _ = fs::remove_dir_all(&launcher);
+    }
+}
+
+/// Index of the Cape Bridge jar built for exactly `mc` and `loader`
+/// (`fishbattery-cape-bridge-<modver>-<mc>-<loader>.jar`). "1.21" must not match the 1.21.1 jar.
+fn pick_bridge_asset(names: &[&str], mc: &str, loader: &str) -> Option<usize> {
+    let suffix = format!("-{}-{}.jar", mc.to_ascii_lowercase(), loader.to_ascii_lowercase());
+    names
+        .iter()
+        .position(|name| name.to_ascii_lowercase().ends_with(&suffix))
+}
+
+#[cfg(test)]
+mod bridge_asset_tests {
+    use super::pick_bridge_asset;
+
+    const ASSETS: [&str; 6] = [
+        "fishbattery-cape-bridge-1.4.0-1.21-fabric.jar",
+        "fishbattery-cape-bridge-1.4.0-1.21.1-fabric.jar",
+        "fishbattery-cape-bridge-1.4.0-1.21.11-fabric.jar",
+        "fishbattery-cape-bridge-1.4.0-1.21.11-quilt.jar",
+        "fishbattery-cape-bridge-1.4.0-1.16.2-fabric.jar",
+        "fishbattery-cape-bridge-1.4.0-sources.jar",
+    ];
+
+    #[test]
+    fn picks_the_exact_version_and_loader() {
+        assert_eq!(pick_bridge_asset(&ASSETS, "1.21", "fabric"), Some(0));
+        assert_eq!(pick_bridge_asset(&ASSETS, "1.21.1", "fabric"), Some(1));
+        assert_eq!(pick_bridge_asset(&ASSETS, "1.21.11", "fabric"), Some(2));
+        assert_eq!(pick_bridge_asset(&ASSETS, "1.21.11", "quilt"), Some(3));
+    }
+
+    #[test]
+    fn never_falls_back_to_another_version() {
+        assert_eq!(pick_bridge_asset(&ASSETS, "1.21.4", "fabric"), None);
+        assert_eq!(pick_bridge_asset(&ASSETS, "1.21", "quilt"), None);
+        assert_eq!(pick_bridge_asset(&["fishbattery-cape-bridge-1.4.0-1.16.2-fabric.jar"], "1.21.11", "fabric"), None);
     }
 }
