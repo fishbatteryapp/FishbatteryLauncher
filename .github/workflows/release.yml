@@ -69,7 +69,9 @@ jobs:
 
       - name: Install Trusted Signing CLI
         if: matrix.windows_sign
-        run: cargo install --locked trusted-signing-cli
+        # Pinned: 0.9.0 signed v0.6.x-v0.7.0. Later versions are deprecated and
+        # switched to a different Microsoft signing client package.
+        run: cargo install --locked trusted-signing-cli --version 0.9.0
 
       - name: Add Cargo bin to PATH
         if: matrix.windows_sign
@@ -144,6 +146,29 @@ jobs:
           } | ConvertTo-Json -Depth 10
 
           Set-Content -Path (Join-Path $env:GITHUB_WORKSPACE "src-tauri/tauri.windows.conf.json") -Value $config -NoNewline
+
+      - name: Test-sign before building
+        if: matrix.windows_sign
+        shell: pwsh
+        working-directory: src-tauri
+        env:
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_TRUSTED_SIGNING_ENDPOINT: ${{ vars.AZURE_TRUSTED_SIGNING_ENDPOINT }}
+          AZURE_TRUSTED_SIGNING_ACCOUNT_NAME: ${{ vars.AZURE_TRUSTED_SIGNING_ACCOUNT_NAME }}
+          AZURE_TRUSTED_SIGNING_CERT_PROFILE_NAME: ${{ vars.AZURE_TRUSTED_SIGNING_CERT_PROFILE_NAME }}
+        run: |
+          # Tauri hides the sign command's output, so a signing problem only shows
+          # up as "failed to run cmd" after the full build. Sign a throwaway copy
+          # of an exe first so the real error is visible within a minute.
+          $probe = Join-Path $env:RUNNER_TEMP "sign-probe.exe"
+          Copy-Item "$env:USERPROFILE\.cargo\bin\trusted-signing-cli.exe" $probe -Force
+          cmd /c "scripts\sign-windows.cmd" "$probe"
+          if ($LASTEXITCODE -ne 0) { throw "Test signing failed (exit $LASTEXITCODE); see the output above." }
+          $sig = Get-AuthenticodeSignature $probe
+          Write-Host "Test signature: $($sig.Status) by $($sig.SignerCertificate.Subject)"
+          if (-not $sig.SignerCertificate) { throw "Test file has no signature after signing." }
 
       - name: Build and publish Tauri release
         uses: tauri-apps/tauri-action@v0
