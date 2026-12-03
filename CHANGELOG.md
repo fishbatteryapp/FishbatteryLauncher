@@ -1,5 +1,34 @@
 # Changelog
 
+## v0.8.0-beta.1 - 2026-12-03
+
+Beta release. Install it from the GitHub release page: launchers on v0.7.0 and older don't receive beta updates automatically.
+
+### Added
+- Import instances from Prism Launcher, alongside Modrinth App and CurseForge. Launcher folders are now also found on macOS and Linux.
+- Shared capes: other Fishbattery players see your launcher cape in-game, and you see theirs (Fabric and Quilt, Minecraft 1.20+, with Cape Bridge 1.4.0). Turn sharing off in **Skin & Capes**.
+- Referral capes: invite friends from your account page on fishbattery.app to unlock capes. They show up as **Referral** in the cape picker.
+- Sign in to your Fishbattery account with Google.
+- A **Versions** dialog for cloud-synced worlds, to download or restore an earlier upload.
+- Download progress, with game files downloaded in parallel.
+- Anonymous usage statistics (app opens, launches, installs; no personal data) with an opt-out in **Settings → General → Privacy**.
+- macOS and Linux builds.
+
+### Changed
+- Each instance keeps its own game log.
+- The profile summary shows real playtime and data; the synthetic benchmark was removed.
+- Faster startup.
+- Microsoft/Minecraft account tokens are stored in the OS credential store (Windows Credential Manager) instead of a file.
+- Fishbattery sign-in uses short-lived access tokens that refresh automatically.
+- CurseForge is reached through the Fishbattery API, so no API key ships in the app.
+- The **Beta** update channel now delivers beta builds.
+
+### Fixed
+- Cloud world sync is safe against data loss, and pulling sync state works correctly.
+- Downloads are checked against their published hashes and written atomically, so an interrupted download can't leave a broken file.
+- A crash ("renderCompatibilityState is not defined") after a Cape Bridge-only update.
+- The launcher only installs the Cape Bridge jar built for the instance's exact Minecraft version and loader, never a jar for another version.
+
 ## v0.7.0 - 2026-03-28
 
 ### Added
