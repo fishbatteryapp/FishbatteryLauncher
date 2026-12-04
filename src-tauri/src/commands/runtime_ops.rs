@@ -772,6 +772,66 @@ fn find_existing_file_case_insensitive(root: &Path, names: &[&str]) -> Option<Pa
     None
 }
 
+#[derive(Debug, Default)]
+struct ModrinthDbProfile {
+    name: Option<String>,
+    game_version: Option<String>,
+    loader: Option<String>,
+    loader_version: Option<String>,
+    icon_path: Option<String>,
+    path: String,
+}
+
+// Rows from the Modrinth App's app.db. Since mid-2026 the app keeps instances in `instances`, with
+// the game version and loader on the applied row of `instance_content_sets`; older versions had a
+// single `profiles` table. Opened read-only so a running Modrinth App is never disturbed.
+const MODRINTH_DB_QUERIES: [&str; 2] = [
+    "SELECT i.name, c.game_version, c.loader, c.loader_version, i.icon_path, i.path
+     FROM instances i LEFT JOIN instance_content_sets c ON c.id = i.applied_content_set_id",
+    "SELECT name, game_version, mod_loader, mod_loader_version, icon_path, path FROM profiles",
+];
+
+fn modrinth_db_rows_from(conn: &Connection) -> Vec<ModrinthDbProfile> {
+    let text = |row: &rusqlite::Row, i: usize| -> Option<String> {
+        row.get::<_, Option<String>>(i)
+            .ok()
+            .flatten()
+            .map(|s| s.trim().to_string())
+    };
+    for sql in MODRINTH_DB_QUERIES {
+        let Ok(mut stmt) = conn.prepare(sql) else {
+            continue;
+        };
+        let Ok(rows) = stmt.query_map([], |row| {
+            Ok(ModrinthDbProfile {
+                name: text(row, 0),
+                game_version: text(row, 1),
+                loader: text(row, 2),
+                loader_version: text(row, 3),
+                icon_path: text(row, 4),
+                path: text(row, 5).unwrap_or_default(),
+            })
+        }) else {
+            continue;
+        };
+        return rows.flatten().filter(|r| !r.path.is_empty()).collect();
+    }
+    Vec::new()
+}
+
+fn modrinth_app_db_rows() -> Vec<ModrinthDbProfile> {
+    let Some(db_path) = modrinth_app_db_path() else {
+        return Vec::new();
+    };
+    match Connection::open_with_flags(
+        db_path,
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    ) {
+        Ok(conn) => modrinth_db_rows_from(&conn),
+        Err(_) => Vec::new(),
+    }
+}
+
 fn parse_modrinth_profile_meta(dir: &Path, fallback_name: &str) -> ExternalProfileMeta {
     let mut name = fallback_name.to_string();
     let mut mc_version: Option<String> = None;
@@ -788,70 +848,42 @@ fn parse_modrinth_profile_meta(dir: &Path, fallback_name: &str) -> ExternalProfi
         .replace('\\', "/")
         .to_ascii_lowercase();
 
-    if let Some(db_path) = modrinth_app_db_path().filter(|p| p.exists()) {
-        if let Ok(conn) = Connection::open(db_path) {
-            if let Ok(mut stmt) = conn.prepare(
-        "SELECT name, game_version, mod_loader, mod_loader_version, icon_path, path FROM profiles"
-      ) {
-        if let Ok(rows) = stmt.query_map([], |row| {
-          Ok((
-            row.get::<_, String>(0).ok(),
-            row.get::<_, String>(1).ok(),
-            row.get::<_, String>(2).ok(),
-            row.get::<_, String>(3).ok(),
-            row.get::<_, String>(4).ok(),
-            row.get::<_, String>(5).ok(),
-          ))
-        }) {
-          for row in rows.flatten() {
-            let db_path_raw = row
-              .5
-              .unwrap_or_default();
-            let db_path = db_path_raw
-              .replace('\\', "/")
-              .to_ascii_lowercase();
-            let db_folder_name = Path::new(&db_path_raw)
-              .file_name()
-              .map(|v| v.to_string_lossy().to_string())
-              .unwrap_or_else(|| db_path_raw.clone());
-            let matches_profile = db_path == normalized_dir
-              || db_path == folder_name.to_ascii_lowercase()
-              || db_folder_name.eq_ignore_ascii_case(&folder_name);
-            if !matches_profile {
-              continue;
-            }
-            if let Some(v) = row.0.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()) {
-              name = v;
-            }
-            mc_version = row.1.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).or(mc_version);
-            if let Some(loader_raw) = row.2.as_deref() {
-              let (parsed_loader, parsed_loader_version) = parse_loader_from_text(loader_raw);
-              loader = parsed_loader;
-              loader_version = row
-                .3
-                .map(|s| s.trim().to_string())
+    for row in modrinth_app_db_rows() {
+        let db_path = row.path.replace('\\', "/").to_ascii_lowercase();
+        let db_folder_name = Path::new(&row.path)
+            .file_name()
+            .map(|v| v.to_string_lossy().to_string())
+            .unwrap_or_else(|| row.path.clone());
+        let matches_profile = db_path == normalized_dir
+            || db_path == folder_name.to_ascii_lowercase()
+            || db_folder_name.eq_ignore_ascii_case(&folder_name);
+        if !matches_profile {
+            continue;
+        }
+        if let Some(v) = row.name.filter(|s| !s.is_empty()) {
+            name = v;
+        }
+        mc_version = row.game_version.filter(|s| !s.is_empty()).or(mc_version);
+        if let Some(loader_raw) = row.loader.as_deref() {
+            let (parsed_loader, parsed_loader_version) = parse_loader_from_text(loader_raw);
+            loader = parsed_loader;
+            loader_version = row
+                .loader_version
                 .filter(|s| !s.is_empty())
                 .or(parsed_loader_version)
                 .or(loader_version);
-            }
-            let icon_path = row
-              .4
-              .map(PathBuf::from)
-              .filter(|p| p.exists());
-            return ExternalProfileMeta {
-              name,
-              mc_version,
-              loader,
-              loader_version,
-              icon_path: icon_path.or_else(|| {
+        }
+        let icon_path = row.icon_path.map(PathBuf::from).filter(|p| p.exists());
+        return ExternalProfileMeta {
+            name,
+            mc_version,
+            loader,
+            loader_version,
+            icon_path: icon_path.or_else(|| {
                 find_existing_file_case_insensitive(dir, &["icon.png", "icon.jpg", "icon.jpeg", "icon.webp"])
-              }),
-              content_root: dir.to_path_buf(),
-            };
-          }
-        }
-      }
-        }
+            }),
+            content_root: dir.to_path_buf(),
+        };
     }
 
     let profile_json_path = dir.join("profile.json");
@@ -10812,5 +10844,42 @@ mod bridge_asset_tests {
         assert_eq!(pick_bridge_asset(&ASSETS, "1.21.4", "fabric"), None);
         assert_eq!(pick_bridge_asset(&ASSETS, "1.21", "quilt"), None);
         assert_eq!(pick_bridge_asset(&["fishbattery-cape-bridge-1.4.0-1.16.2-fabric.jar"], "1.21.11", "fabric"), None);
+    }
+}
+
+#[cfg(test)]
+mod modrinth_app_db_tests {
+    use super::*;
+
+    #[test]
+    fn reads_current_instances_schema() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE instances (id TEXT, path TEXT, applied_content_set_id TEXT, name TEXT, icon_path TEXT);
+             CREATE TABLE instance_content_sets (id TEXT, instance_id TEXT, game_version TEXT, loader TEXT, loader_version TEXT);
+             INSERT INTO instances VALUES ('i1', 'Fabulously Optimized', 'c1', 'Fabulously Optimized', NULL);
+             INSERT INTO instance_content_sets VALUES ('c1', 'i1', '26.2', 'fabric', '0.20.1');",
+        )
+        .unwrap();
+        let rows = modrinth_db_rows_from(&conn);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].path, "Fabulously Optimized");
+        assert_eq!(rows[0].game_version.as_deref(), Some("26.2"));
+        assert_eq!(rows[0].loader.as_deref(), Some("fabric"));
+        assert_eq!(rows[0].loader_version.as_deref(), Some("0.20.1"));
+    }
+
+    #[test]
+    fn reads_legacy_profiles_schema() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE profiles (path TEXT, name TEXT, icon_path TEXT, game_version TEXT, mod_loader TEXT, mod_loader_version TEXT);
+             INSERT INTO profiles VALUES ('Cobblemon', 'Cobblemon', NULL, '1.21.1', 'fabric', NULL);",
+        )
+        .unwrap();
+        let rows = modrinth_db_rows_from(&conn);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].game_version.as_deref(), Some("1.21.1"));
+        assert_eq!(rows[0].loader_version, None);
     }
 }
