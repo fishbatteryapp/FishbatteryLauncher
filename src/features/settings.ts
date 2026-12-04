@@ -240,6 +240,7 @@ function applyUiScale(setting: "auto" | number) {
   const root = document.documentElement;
   const scale = setting === "auto" ? autoUiScale(window.innerWidth, window.innerHeight) : Number(setting) / 100;
   root.style.setProperty("zoom", String(scale));
+  root.style.setProperty("--ui-zoom", String(scale));
   root.dataset.uiScale = String(setting);
   if (!uiScaleResizeBound) {
     uiScaleResizeBound = true;
@@ -247,7 +248,10 @@ function applyUiScale(setting: "auto" | number) {
     window.addEventListener("resize", () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
-        if (root.dataset.uiScale === "auto") root.style.setProperty("zoom", String(autoUiScale(window.innerWidth, window.innerHeight)));
+        if (root.dataset.uiScale !== "auto") return;
+        const next = String(autoUiScale(window.innerWidth, window.innerHeight));
+        root.style.setProperty("zoom", next);
+        root.style.setProperty("--ui-zoom", next);
       });
     });
   }
