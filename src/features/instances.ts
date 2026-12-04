@@ -1289,7 +1289,11 @@ export async function openInstancePage(instance: any, tab: InstancePageTab = "co
 export async function renderInstanceInstalledList(instanceId: string) {
   const inst = getSelectedInstance();
   const search = String(instanceInstalledSearch.value || "").trim().toLowerCase();
-  const snapshot = await getInstanceLocalContentSnapshot(instanceId);
+  const snapshot = await getInstanceLocalContentSnapshot(instanceId, () => {
+    if (uiState.selectedInstanceId === instanceId && uiState.librarySurface === "instance") {
+      void renderInstanceInstalledList(instanceId);
+    }
+  });
   const entries = buildInstanceInstalledEntries(snapshot);
   const updatesState = getInstanceContentUpdateState(instanceId);
   const filtered = entries.filter((entry) => {

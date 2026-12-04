@@ -339,7 +339,9 @@ export function preflightSummaryText(p: any) {
   return "Preflight detected critical issues.";
 }
 
-export async function getInstanceLocalContentSnapshot(instanceId: string) {
+// onLateMetadata runs if mod names and icons were still loading when the list had to be shown
+// (a first visit to a big pack): the backend caches them, so a re-render then has them all.
+export async function getInstanceLocalContentSnapshot(instanceId: string, onLateMetadata?: () => void) {
   const [modsRes, rpsRes, spsRes] = await Promise.allSettled([
     withTimeout(backend.contentList(instanceId, "mods"), 4000, `contentList(mods:${instanceId})`),
     withTimeout(backend.contentList(instanceId, "resourcepacks"), 4000, `contentList(resourcepacks:${instanceId})`),
@@ -369,12 +371,9 @@ export async function getInstanceLocalContentSnapshot(instanceId: string) {
   let packMetadataByName: Record<string, any> = {};
 
   if (mods.length) {
+    const metaRequest = backend.localModsMetadata(instanceId, mods.map((m: any) => String(m?.name || "")));
     try {
-      const metaRes = await withTimeout(
-        backend.localModsMetadata(instanceId, mods.map((m: any) => String(m?.name || ""))),
-        3500,
-        `localModsMetadata(${instanceId})`
-      );
+      const metaRes = await withTimeout(metaRequest, 3500, `localModsMetadata(${instanceId})`);
       const rows = Array.isArray(metaRes?.items) ? metaRes.items : [];
       modMetadataByName = rows.reduce((acc: Record<string, any>, row: any) => {
         const key = String(row?.fileName || "").toLowerCase();
@@ -383,7 +382,11 @@ export async function getInstanceLocalContentSnapshot(instanceId: string) {
         return acc;
       }, {});
     } catch (err: any) {
-      appendLog(`[mods-metadata] Failed fetching metadata: ${String(err?.message ?? err)}`);
+      if (onLateMetadata) {
+        void Promise.resolve(metaRequest).then(() => onLateMetadata(), () => {});
+      } else {
+        appendLog(`[mods-metadata] Failed fetching metadata: ${String(err?.message ?? err)}`);
+      }
     }
   }
 

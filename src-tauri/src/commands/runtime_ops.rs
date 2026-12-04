@@ -6,7 +6,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
-use futures_util::TryStreamExt;
+use futures_util::{StreamExt, TryStreamExt};
 use http_body::Frame;
 use http_body_util::StreamBody;
 use rfd::FileDialog;
@@ -3632,147 +3632,95 @@ pub async fn local_mods_metadata(
         }
     }
 
-    let client = reqwest::Client::new();
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(20))
+        .build()
+        .map_err(into_error)?;
     let cf_key = curseforge_api_key(&app);
     let mut out = Vec::<Value>::new();
     let mut cache = read_content_metadata(&app, &safe_id)?;
     let mut cache_dirty = false;
+    let now = now_ms();
 
+    // Cached answers first, including recent "not found" ones so they aren't searched every visit.
+    let mut pending = Vec::<String>::new();
     for file_name in unique {
-        if let Some(meta) = content_metadata_get(&cache, "mods", &file_name) {
-            out.push(json!({
-              "fileName": file_name,
-              "title": meta.get("title").and_then(|v| v.as_str()).unwrap_or(""),
-              "description": meta.get("description").and_then(|v| v.as_str()).unwrap_or(""),
-              "iconUrl": meta.get("iconUrl").and_then(|v| v.as_str()),
-              "author": meta.get("author").and_then(|v| v.as_str()),
-              "source": meta.get("source").and_then(|v| v.as_str()).unwrap_or("modrinth"),
-              "projectId": meta.get("projectId").and_then(|v| v.as_str())
-            }));
-            continue;
-        }
-
-        let query = local_mod_query_from_file_name(&file_name);
-        if query.trim().is_empty() {
-            continue;
-        }
-
-        let mut facets = vec![
-            vec!["project_type:mod".to_string()],
-            vec![format!("versions:{mc}")],
-        ];
-        if loader != "vanilla" {
-            facets.push(vec![format!("categories:{loader}")]);
-        }
-        let facets_json = serde_json::to_string(&facets).map_err(into_error)?;
-        let modrinth_url = format!(
-            "https://api.modrinth.com/v2/search?query={}&limit=5&index=relevance&facets={}",
-            urlencoding::encode(&query),
-            urlencoding::encode(&facets_json)
-        );
-
-        let modrinth_payload: Option<Value> = match client
-            .get(modrinth_url)
-            .header("user-agent", MODRINTH_USER_AGENT)
-            .send()
-            .await
-        {
-            Ok(resp) => match resp.error_for_status() {
-                Ok(ok) => ok.json::<Value>().await.ok(),
-                Err(_) => None,
-            },
-            Err(_) => None,
-        };
-
-        if let Some(payload) = modrinth_payload {
-            if let Some(hit) = payload
-                .get("hits")
-                .and_then(|v| v.as_array())
-                .and_then(|arr| arr.first())
-            {
-                let row = json!({
-                  "fileName": file_name,
-                  "title": hit.get("title").and_then(|v| v.as_str()).unwrap_or(&query),
-                  "description": hit.get("description").and_then(|v| v.as_str()).unwrap_or(""),
-                  "iconUrl": hit.get("icon_url").and_then(|v| v.as_str()),
-                  "author": hit.get("author").and_then(|v| v.as_str()).unwrap_or("unknown"),
-                  "source": "modrinth",
-                  "projectId": hit.get("project_id").and_then(|v| v.as_str())
-                });
-                content_metadata_put(
-                    &mut cache,
-                    "mods",
-                    &file_name,
-                    json!({
-                      "title": row.get("title").cloned().unwrap_or(Value::Null),
-                      "description": row.get("description").cloned().unwrap_or(Value::Null),
-                      "iconUrl": row.get("iconUrl").cloned().unwrap_or(Value::Null),
-                      "author": row.get("author").cloned().unwrap_or(Value::Null),
-                      "source": "modrinth",
-                      "projectId": row.get("projectId").cloned().unwrap_or(Value::Null)
-                    }),
-                );
-                cache_dirty = true;
-                out.push(row);
-                continue;
-            }
-        }
-
-        if let Some(api_key) = cf_key.as_ref() {
-            let cf_payload: Option<Value> = match client
-                .get(api_key.url("https://api.curseforge.com/v1/mods/search"))
-                .header("user-agent", MODRINTH_USER_AGENT)
-                .headers(api_key.headers())
-                .query(&[
-                    ("gameId", "432"),
-                    ("classId", "6"),
-                    ("pageSize", "5"),
-                    ("sortField", "2"),
-                    ("sortOrder", "desc"),
-                    ("searchFilter", query.as_str()),
-                ])
-                .send()
-                .await
-            {
-                Ok(resp) => match resp.error_for_status() {
-                    Ok(ok) => ok.json::<Value>().await.ok(),
-                    Err(_) => None,
-                },
-                Err(_) => None,
-            };
-            if let Some(payload) = cf_payload {
-                if let Some(hit) = payload
-                    .get("data")
-                    .and_then(|v| v.as_array())
-                    .and_then(|arr| arr.first())
-                {
-                    let row = json!({
-                      "fileName": file_name,
-                      "title": hit.get("name").and_then(|v| v.as_str()).unwrap_or(&query),
-                      "description": hit.get("summary").and_then(|v| v.as_str()).unwrap_or(""),
-                      "iconUrl": hit.get("logo").and_then(|v| v.get("url")).and_then(|v| v.as_str()),
-                      "author": hit.get("authors").and_then(|v| v.as_array()).and_then(|arr| arr.first()).and_then(|a| a.get("name")).and_then(|v| v.as_str()).unwrap_or("unknown"),
-                      "source": "curseforge",
-                      "projectId": hit.get("id").and_then(|v| v.as_u64()).map(|v| v.to_string())
-                    });
-                    content_metadata_put(
-                        &mut cache,
-                        "mods",
-                        &file_name,
-                        json!({
-                          "title": row.get("title").cloned().unwrap_or(Value::Null),
-                          "description": row.get("description").cloned().unwrap_or(Value::Null),
-                          "iconUrl": row.get("iconUrl").cloned().unwrap_or(Value::Null),
-                          "author": row.get("author").cloned().unwrap_or(Value::Null),
-                          "source": "curseforge",
-                          "projectId": row.get("projectId").cloned().unwrap_or(Value::Null)
-                        }),
-                    );
-                    cache_dirty = true;
-                    out.push(row);
+        match content_metadata_get(&cache, "mods", &file_name) {
+            Some(meta) if meta.get("source").and_then(|v| v.as_str()) == Some("none") => {
+                let checked = meta.get("updatedAt").and_then(|v| v.as_u64()).unwrap_or(0);
+                if now.saturating_sub(checked) < MOD_METADATA_MISS_RETRY_MS {
+                    continue;
                 }
+                pending.push(file_name);
             }
+            Some(meta) => out.push(mod_metadata_row(&file_name, &meta)),
+            None => pending.push(file_name),
         }
+    }
+
+    // Then by file hash: exact matches for everything that came from Modrinth, in three requests.
+    let mods_dirs = mods_dir_candidates(&app, &safe_id)?;
+    let hashed = tokio::task::spawn_blocking(move || {
+        pending
+            .into_iter()
+            .map(|name| {
+                let hash = mods_dirs
+                    .iter()
+                    .map(|dir| dir.join(&name))
+                    .find(|p| p.is_file())
+                    .and_then(|p| fs::read(p).ok())
+                    .map(|bytes| sha1_hex_of(&bytes));
+                (name, hash)
+            })
+            .collect::<Vec<_>>()
+    })
+    .await
+    .map_err(into_error)?;
+
+    let by_hash = modrinth_metadata_by_hash(
+        &client,
+        &hashed
+            .iter()
+            .filter_map(|(_, h)| h.clone())
+            .collect::<Vec<_>>(),
+    )
+    .await;
+
+    let mut unmatched = Vec::<String>::new();
+    for (file_name, hash) in hashed {
+        match hash.as_ref().and_then(|h| by_hash.get(h)) {
+            Some(meta) => {
+                content_metadata_put(&mut cache, "mods", &file_name, meta.clone());
+                cache_dirty = true;
+                out.push(mod_metadata_row(&file_name, meta));
+            }
+            None => unmatched.push(file_name),
+        }
+    }
+
+    // Last, a name search for jars Modrinth doesn't know (CurseForge-only or local builds), a few at once.
+    let searches = futures_util::stream::iter(unmatched.into_iter().map(|file_name| {
+        let client = &client;
+        let cf_key = cf_key.as_ref();
+        let mc = mc.as_str();
+        let loader = loader.as_str();
+        async move {
+            let found = search_mod_metadata_by_name(client, cf_key, &file_name, mc, loader).await;
+            (file_name, found)
+        }
+    }))
+    .buffer_unordered(6)
+    .collect::<Vec<_>>()
+    .await;
+    for (file_name, found) in searches {
+        match found {
+            Some(meta) => {
+                out.push(mod_metadata_row(&file_name, &meta));
+                content_metadata_put(&mut cache, "mods", &file_name, meta);
+            }
+            None => content_metadata_put(&mut cache, "mods", &file_name, json!({ "source": "none" })),
+        }
+        cache_dirty = true;
     }
 
     if cache_dirty {
@@ -3780,6 +3728,208 @@ pub async fn local_mods_metadata(
     }
 
     Ok(json!({ "items": out }))
+}
+
+// A "not found" answer is kept this long before the jar is looked up again.
+const MOD_METADATA_MISS_RETRY_MS: u64 = 7 * 24 * 60 * 60 * 1000;
+
+fn sha1_hex_of(bytes: &[u8]) -> String {
+    use sha1::{Digest, Sha1};
+    Sha1::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn mod_metadata_row(file_name: &str, meta: &Value) -> Value {
+    json!({
+      "fileName": file_name,
+      "title": meta.get("title").and_then(|v| v.as_str()).unwrap_or(""),
+      "description": meta.get("description").and_then(|v| v.as_str()).unwrap_or(""),
+      "iconUrl": meta.get("iconUrl").and_then(|v| v.as_str()),
+      "author": meta.get("author").and_then(|v| v.as_str()),
+      "source": meta.get("source").and_then(|v| v.as_str()).unwrap_or("modrinth"),
+      "projectId": meta.get("projectId").and_then(|v| v.as_str())
+    })
+}
+
+async fn modrinth_try_json(client: &reqwest::Client, url: String) -> Option<Value> {
+    let resp = client
+        .get(url)
+        .header("user-agent", MODRINTH_USER_AGENT)
+        .send()
+        .await
+        .ok()?;
+    resp.error_for_status().ok()?.json::<Value>().await.ok()
+}
+
+// sha1 -> cached metadata (title, description, icon, author, project id) for the jars Modrinth
+// knows: one lookup of the hashes, one of their projects, one of the projects' teams.
+async fn modrinth_metadata_by_hash(client: &reqwest::Client, hashes: &[String]) -> HashMap<String, Value> {
+    let mut out = HashMap::new();
+    if hashes.is_empty() {
+        return out;
+    }
+    let versions: Value = match client
+        .post("https://api.modrinth.com/v2/version_files")
+        .header("user-agent", MODRINTH_USER_AGENT)
+        .json(&json!({ "hashes": hashes, "algorithm": "sha1" }))
+        .send()
+        .await
+        .and_then(|r| r.error_for_status())
+    {
+        Ok(resp) => resp.json().await.unwrap_or(Value::Null),
+        Err(_) => return out,
+    };
+    let Some(versions) = versions.as_object() else {
+        return out;
+    };
+    let mut project_ids: Vec<String> = versions
+        .values()
+        .filter_map(|v| v.get("project_id").and_then(|x| x.as_str()).map(str::to_string))
+        .collect();
+    project_ids.sort();
+    project_ids.dedup();
+    if project_ids.is_empty() {
+        return out;
+    }
+
+    let mut projects = HashMap::<String, Value>::new();
+    for chunk in project_ids.chunks(100) {
+        let ids = serde_json::to_string(chunk).unwrap_or_default();
+        let url = format!("https://api.modrinth.com/v2/projects?ids={}", urlencoding::encode(&ids));
+        for p in modrinth_try_json(client, url).await.and_then(|v| v.as_array().cloned()).unwrap_or_default() {
+            if let Some(id) = p.get("id").and_then(|v| v.as_str()) {
+                projects.insert(id.to_string(), p);
+            }
+        }
+    }
+
+    // Owner username per team; fine to go without if this request fails.
+    let mut team_ids: Vec<String> = projects
+        .values()
+        .filter_map(|p| p.get("team").and_then(|v| v.as_str()).map(str::to_string))
+        .collect();
+    team_ids.sort();
+    team_ids.dedup();
+    let mut owners = HashMap::<String, String>::new();
+    for chunk in team_ids.chunks(100) {
+        let ids = serde_json::to_string(chunk).unwrap_or_default();
+        let url = format!("https://api.modrinth.com/v2/teams?ids={}", urlencoding::encode(&ids));
+        for team in modrinth_try_json(client, url).await.and_then(|v| v.as_array().cloned()).unwrap_or_default() {
+            let members = team.as_array().cloned().unwrap_or_default();
+            let owner = members
+                .iter()
+                // v2 marks the owner with role "Owner" (v3 has is_owner).
+                .find(|m| {
+                    m.get("is_owner").and_then(|v| v.as_bool()).unwrap_or(false)
+                        || m.get("role").and_then(|v| v.as_str()) == Some("Owner")
+                })
+                .or_else(|| members.first());
+            if let Some(m) = owner {
+                let team_id = m.get("team_id").and_then(|v| v.as_str()).unwrap_or("");
+                let name = m.get("user").and_then(|u| u.get("username")).and_then(|v| v.as_str()).unwrap_or("");
+                if !team_id.is_empty() && !name.is_empty() {
+                    owners.insert(team_id.to_string(), name.to_string());
+                }
+            }
+        }
+    }
+
+    for (hash, version) in versions {
+        let Some(project) = version
+            .get("project_id")
+            .and_then(|v| v.as_str())
+            .and_then(|id| projects.get(id))
+        else {
+            continue;
+        };
+        let author = project
+            .get("team")
+            .and_then(|v| v.as_str())
+            .and_then(|t| owners.get(t))
+            .cloned();
+        out.insert(
+            hash.clone(),
+            json!({
+              "title": project.get("title").cloned().unwrap_or(Value::Null),
+              "description": project.get("description").cloned().unwrap_or(Value::Null),
+              "iconUrl": project.get("icon_url").cloned().unwrap_or(Value::Null),
+              "author": author,
+              "source": "modrinth",
+              "projectId": project.get("id").cloned().unwrap_or(Value::Null)
+            }),
+        );
+    }
+    out
+}
+
+// Best guess from the file name: the top Modrinth search hit, then CurseForge.
+async fn search_mod_metadata_by_name(
+    client: &reqwest::Client,
+    cf_key: Option<&CurseForgeAccess>,
+    file_name: &str,
+    mc: &str,
+    loader: &str,
+) -> Option<Value> {
+    let query = local_mod_query_from_file_name(file_name);
+    if query.trim().is_empty() {
+        return None;
+    }
+    let mut facets = vec![
+        vec!["project_type:mod".to_string()],
+        vec![format!("versions:{mc}")],
+    ];
+    if loader != "vanilla" {
+        facets.push(vec![format!("categories:{loader}")]);
+    }
+    let facets_json = serde_json::to_string(&facets).ok()?;
+    let modrinth_url = format!(
+        "https://api.modrinth.com/v2/search?query={}&limit=5&index=relevance&facets={}",
+        urlencoding::encode(&query),
+        urlencoding::encode(&facets_json)
+    );
+    if let Some(hit) = modrinth_try_json(client, modrinth_url)
+        .await
+        .and_then(|p| p.get("hits").and_then(|v| v.as_array()).and_then(|a| a.first()).cloned())
+    {
+        return Some(json!({
+          "title": hit.get("title").and_then(|v| v.as_str()).unwrap_or(&query),
+          "description": hit.get("description").and_then(|v| v.as_str()).unwrap_or(""),
+          "iconUrl": hit.get("icon_url").and_then(|v| v.as_str()),
+          "author": hit.get("author").and_then(|v| v.as_str()).unwrap_or("unknown"),
+          "source": "modrinth",
+          "projectId": hit.get("project_id").and_then(|v| v.as_str())
+        }));
+    }
+
+    let api_key = cf_key?;
+    let payload: Value = client
+        .get(api_key.url("https://api.curseforge.com/v1/mods/search"))
+        .header("user-agent", MODRINTH_USER_AGENT)
+        .headers(api_key.headers())
+        .query(&[
+            ("gameId", "432"),
+            ("classId", "6"),
+            ("pageSize", "5"),
+            ("sortField", "2"),
+            ("sortOrder", "desc"),
+            ("searchFilter", query.as_str()),
+        ])
+        .send()
+        .await
+        .ok()?
+        .error_for_status()
+        .ok()?
+        .json()
+        .await
+        .ok()?;
+    let hit = payload.get("data").and_then(|v| v.as_array()).and_then(|a| a.first())?;
+    Some(json!({
+      "title": hit.get("name").and_then(|v| v.as_str()).unwrap_or(&query),
+      "description": hit.get("summary").and_then(|v| v.as_str()).unwrap_or(""),
+      "iconUrl": hit.get("logo").and_then(|v| v.get("url")).and_then(|v| v.as_str()),
+      "author": hit.get("authors").and_then(|v| v.as_array()).and_then(|a| a.first()).and_then(|a| a.get("name")).and_then(|v| v.as_str()).unwrap_or("unknown"),
+      "source": "curseforge",
+      "projectId": hit.get("id").and_then(|v| v.as_u64()).map(|v| v.to_string())
+    }))
 }
 
 #[command]
