@@ -1,9 +1,26 @@
 # Changelog
 
-## Unreleased
+## v0.8.0-beta.2 - 2026-12-04
+
+Beta release. Install it from the GitHub release page, or update from v0.8.0-beta.1 on the **Beta** update channel.
 
 ### Added
 - **Send feedback** in the sidebar: report a bug or suggest an idea straight from the launcher, signed in or anonymously.
+- **Interface scale** in **Settings → Window**: Auto sizes the launcher to your window (smaller on small windows, larger on big monitors), or pick a fixed 90–150%.
+
+### Changed
+- New look, matching fishbattery.app: calmer colours, a light blue accent, the Figtree font and fewer boxes. Home and Settings sit on one surface, and recently played instances are a simple list.
+- The library uses larger cards with bigger pack icons.
+- The sidebar shows the Fishbattery logo and the launcher version.
+- Instances without their own icon get a plain block icon instead of coloured initials.
+- Content stays in a centred column on wide screens instead of stretching across the whole window.
+- Your accent colour and corner radius are kept; if you never changed them, they move to the new defaults.
+
+### Fixed
+- On smaller windows the top bar wrapped onto extra rows and covered the page below it.
+- Library cards squeezed instance names to one letter per line at some window sizes.
+- The usage statistics switch in Settings was squashed by its long description.
+- The launcher window can no longer be shrunk below 960×600, where the layout broke.
 
 ## v0.8.0-beta.1 - 2026-12-03
 

@@ -80,7 +80,7 @@ export const THEME_BEHAVIOR_TEXT: Record<ThemeId, string> = {
 };
 
 export const THEME_DEFAULT_ACCENT: Record<Exclude<ThemeId, "system-default" | "time-of-day">, string> = {
-  ocean: "#3ddc84",
+  ocean: "#6fd3ff",
   dark: "#57d2ff",
   oled: "#6ef3b2",
   "windows-xp": "#2f7fde",
@@ -189,5 +189,5 @@ export function resolveEffectiveTheme(theme: ThemeId): Exclude<ThemeId, "system-
 export function defaultAccentForTheme(theme: ThemeId): string {
   if (theme === "system-default") return getSystemAccentColor();
   const effective = resolveEffectiveTheme(theme);
-  return THEME_DEFAULT_ACCENT[effective] || "#3ddc84";
+  return THEME_DEFAULT_ACCENT[effective] || "#6fd3ff";
 }

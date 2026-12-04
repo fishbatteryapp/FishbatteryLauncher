@@ -4,7 +4,7 @@ import { DISCORD_INVITE_URL } from "./ads";
 import { DISCOVER_KIND_SET, DISCOVER_LOADER_FILTER_SET, DISCOVER_PAGE_SIZE_SET, DISCOVER_PLATFORM_SET, DISCOVER_SORT_MODE_SET, setDiscoverKind } from "./discover";
 import { INSTANCE_CONTENT_FILTER_SET, INSTANCE_FILTER_MODE_SET, INSTANCE_GROUP_MODE_SET, INSTANCE_SORT_MODE_SET, INSTANCE_WORLDS_FILTER_SET, formatPresetLabel, getLauncherTier, getPreferredInstanceContext, getPreferredInstanceId, setInstanceContentFilter } from "./instances";
 import { LOG_FILTER_MODE_SET, appendLog, setLogFilterMode } from "./logs";
-import { OCEAN_THEME_DEFAULT_BG, PREMIUM_THEMES, THEME_BEHAVIOR_TEXT, THEME_ID_SET, THEME_OPTIONS, ThemeId, defaultAccentForTheme, getSystemAccentColor, hexToRgbTriplet, resolveEffectiveTheme } from "../ui/theme";
+import { OCEAN_THEME_DEFAULT_BG, PREMIUM_THEMES, THEME_BEHAVIOR_TEXT, THEME_ID_SET, THEME_OPTIONS, ThemeId, defaultAccentForTheme, getSystemAccentColor, hexToRgbTriplet, idealSymbolColor, resolveEffectiveTheme } from "../ui/theme";
 import { accountName, customBgImageLayer, discoverHideInstalled, discoverLoaderSelect, discoverPageSizeSelect, discoverPlatformSelect, discoverSortSelect, discoverVersionSelect, filterInstances, groupInstances, settingsPanelGeneral, settingsPanelHooks, settingsPanelInstall, settingsPanelJava, settingsPanelProfile, settingsPanelShell, settingsPanelTheme, settingsPanelWindow, settingsTabGeneral, settingsTabHooks, settingsTabInstall, settingsTabJava, settingsTabProfile, settingsTabTheme, settingsTabWindow, sortInstances } from "../ui/elements";
 import { applyActionButtonIcons, guarded, normalizeStoredWindowSize, openUpgradeFlow, refreshAll, setGlobalActionBusy, setStatus, syncWindowMaxButtonState } from "./core";
 import { backend } from "@/compat";
@@ -22,13 +22,19 @@ export const SETTINGS_PANEL_TRANSITION_MS = 240;
 
 export const SETTINGS_KEY = "fishbattery.settings";
 
+// 2 = the 2026 redesign: cyan accent and 8px corners by default.
+const DESIGN_VERSION = 2;
+const UI_SCALE_STEPS = [90, 100, 110, 125, 150];
+
 export const defaultSettings: AppSettings = {
   theme: "ocean",
   blur: true,
-  accentColor: "#3ddc84",
+  accentColor: "#6fd3ff",
   surfaceAlpha: 88,
-  cornerRadius: 12,
+  cornerRadius: 8,
   borderThickness: 1,
+  uiScale: "auto",
+  designVersion: DESIGN_VERSION,
   pixelFont: false,
   customBackgroundDataUrl: "",
   updateChannel: "stable",
@@ -68,8 +74,20 @@ export const defaultSettings: AppSettings = {
 // Get settings.
 export function getSettings(): AppSettings {
   try {
-    const raw = { ...defaultSettings, ...(JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}") || {}) };
+    const stored = JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}") || {};
+    const raw = { ...defaultSettings, ...stored };
     const theme = THEME_ID_SET.has(raw.theme as ThemeId) ? (raw.theme as ThemeId) : defaultSettings.theme;
+    // Saved settings without a design version predate the redesign (a fresh install has nothing saved).
+    const savedDesignVersion = Object.keys(stored).length ? Number(stored.designVersion) || 1 : DESIGN_VERSION;
+    if (savedDesignVersion < 2) {
+      // Settings saved before the redesign still hold the old defaults; move those (and only those) to the new ones.
+      if (String(raw.accentColor || "").toLowerCase() === "#3ddc84" && (raw.theme === "ocean" || !raw.theme)) {
+        raw.accentColor = defaultSettings.accentColor;
+      }
+      if (Number(raw.cornerRadius) === 12) raw.cornerRadius = defaultSettings.cornerRadius;
+    }
+    const designVersion = DESIGN_VERSION;
+    const uiScale: "auto" | number = UI_SCALE_STEPS.includes(Number(raw.uiScale)) ? Number(raw.uiScale) : "auto";
     const accentColor =
       typeof raw.accentColor === "string" && /^#[0-9a-fA-F]{6}$/.test(raw.accentColor)
         ? raw.accentColor
@@ -83,7 +101,7 @@ export function getSettings(): AppSettings {
         ? raw.customBackgroundDataUrl
         : "";
     const cornerRadius = Math.max(
-      8,
+      4,
       Math.min(22, Number.isFinite(Number(raw.cornerRadius)) ? Number(raw.cornerRadius) : defaultSettings.cornerRadius)
     );
     const borderThickness = Math.max(
@@ -158,6 +176,8 @@ export function getSettings(): AppSettings {
       customBackgroundDataUrl,
       cornerRadius,
       borderThickness,
+      uiScale,
+      designVersion,
       pixelFont,
       fullscreen,
       winW,
@@ -205,6 +225,34 @@ export function setSettings(patch: Partial<AppSettings>, opts?: { touchUpdatedAt
   applySettingsToDom(next);
 }
 
+// Interface scale. "auto" follows the window size, so the launcher reads the same on a small laptop
+// window and a 1440p monitor; a fixed number is the scale in percent.
+export function autoUiScale(width: number, height: number): number {
+  if (width < 1100 || height < 680) return 0.9;
+  if (width >= 2900 && height >= 1600) return 1.6;
+  if (width >= 2200 && height >= 1200) return 1.33;
+  if (width >= 1600 && height >= 900) return 1.125;
+  return 1;
+}
+
+let uiScaleResizeBound = false;
+function applyUiScale(setting: "auto" | number) {
+  const root = document.documentElement;
+  const scale = setting === "auto" ? autoUiScale(window.innerWidth, window.innerHeight) : Number(setting) / 100;
+  root.style.setProperty("zoom", String(scale));
+  root.dataset.uiScale = String(setting);
+  if (!uiScaleResizeBound) {
+    uiScaleResizeBound = true;
+    let frame = 0;
+    window.addEventListener("resize", () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        if (root.dataset.uiScale === "auto") root.style.setProperty("zoom", String(autoUiScale(window.innerWidth, window.innerHeight)));
+      });
+    });
+  }
+}
+
 // Apply settings to dom.
 export function applySettingsToDom(s: AppSettings) {
   const effectiveTheme = resolveEffectiveTheme(s.theme);
@@ -217,8 +265,8 @@ export function applySettingsToDom(s: AppSettings) {
   const hasOceanThemeBackground = !hasCustomBackground && effectiveTheme === "ocean";
   document.documentElement.dataset.customBg = hasCustomBackground ? "1" : "0";
   document.documentElement.dataset.themeBg = hasOceanThemeBackground ? "1" : "0";
-  document.documentElement.style.setProperty("--r12", `${Math.max(8, Math.min(22, s.cornerRadius || 12))}px`);
-  document.documentElement.style.setProperty("--r16", `${Math.max(12, Math.min(28, (s.cornerRadius || 12) + 4))}px`);
+  document.documentElement.style.setProperty("--r12", `${Math.max(4, Math.min(22, s.cornerRadius || 8))}px`);
+  document.documentElement.style.setProperty("--r16", `${Math.max(8, Math.min(28, (s.cornerRadius || 8) + 4))}px`);
   document.documentElement.style.setProperty("--stroke-w", `${Math.max(1, Math.min(3, s.borderThickness || 1))}px`);
   const alpha = Math.max(70, Math.min(98, Number(s.surfaceAlpha || 88)));
   document.documentElement.style.setProperty("--surface-alpha", String(alpha / 100));
@@ -227,9 +275,12 @@ export function applySettingsToDom(s: AppSettings) {
       ? getSystemAccentColor()
       : s.theme === "glass-modern-w11" && (!s.accentColor || s.accentColor === defaultSettings.accentColor)
         ? "#C5E4F2"
-        : s.accentColor || "#3ddc84";
+        : s.accentColor || defaultSettings.accentColor;
   document.documentElement.style.setProperty("--accent", accent);
   document.documentElement.style.setProperty("--accent-rgb", hexToRgbTriplet(accent));
+  // Text on a filled accent button: dark on light accents, light on dark ones.
+  document.documentElement.style.setProperty("--accent-ink", idealSymbolColor(accent) === "#101820" ? "#04121c" : "#f4f9fc");
+  applyUiScale(s.uiScale);
 
   const backgroundImage = hasCustomBackground ? s.customBackgroundDataUrl : hasOceanThemeBackground ? OCEAN_THEME_DEFAULT_BG : "";
 
@@ -499,7 +550,7 @@ export function renderSettingsPanels() {
     inp.type = "color";
     inp.className = "setControl";
     inp.style.width = "140px";
-    inp.value = /^#[0-9a-fA-F]{6}$/.test(s.accentColor) ? s.accentColor : "#3ddc84";
+    inp.value = /^#[0-9a-fA-F]{6}$/.test(s.accentColor) ? s.accentColor : defaultSettings.accentColor;
     inp.oninput = () => setSettings({ accentColor: inp.value });
     row.appendChild(inp);
     settingsPanelTheme.appendChild(row);
@@ -514,10 +565,10 @@ export function renderSettingsPanels() {
 
     const range = document.createElement("input");
     range.type = "range";
-    range.min = "8";
+    range.min = "4";
     range.max = "22";
     range.step = "1";
-    range.value = String(s.cornerRadius ?? 12);
+    range.value = String(s.cornerRadius ?? 8);
     range.style.width = "220px";
 
     const value = document.createElement("span");
@@ -527,7 +578,7 @@ export function renderSettingsPanels() {
     value.textContent = `${range.value}px`;
 
     range.oninput = () => {
-      const n = Math.max(8, Math.min(22, Number(range.value || 12)));
+      const n = Math.max(4, Math.min(22, Number(range.value || 8)));
       value.textContent = `${n}px`;
       setSettings({ cornerRadius: n });
     };
@@ -1121,6 +1172,21 @@ export function renderSettingsPanels() {
   // Window
   clearPanel(settingsPanelWindow);
   settingsPanelWindow.appendChild(makeH3("Window"));
+  {
+    const { row } = makeRow("Interface scale", "Auto scales the launcher with the window size. Pick a fixed size if text looks too small or too large.");
+    const select = document.createElement("select");
+    select.className = "setControl";
+    for (const [value, label] of [["auto", "Auto"], ...UI_SCALE_STEPS.map((n) => [String(n), `${n}%`])]) {
+      const opt = document.createElement("option");
+      opt.value = value;
+      opt.textContent = label;
+      select.appendChild(opt);
+    }
+    select.value = String(s.uiScale);
+    select.onchange = () => setSettings({ uiScale: select.value === "auto" ? "auto" : Number(select.value) });
+    row.appendChild(select);
+    settingsPanelWindow.appendChild(row);
+  }
   {
     const { row } = makeRow("Fullscreen", "Remember fullscreen for launch. Toggling also applies it right now.");
     const sw = makeToggle(s.fullscreen, async (v) => {

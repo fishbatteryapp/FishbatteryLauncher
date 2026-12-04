@@ -7,7 +7,7 @@ import { backend } from "@/compat";
 import { btnCreate, btnImport, btnQuickLaunchLatestVanilla, homePanelRoot, modrinthSearchInput, providerSearchInput } from "../ui/elements";
 import { downloadCloudSyncedWorld, isWorldFullySyncedToCloud } from "./worldsSync";
 import { formatBytes, formatRelativeTimestamp, humanizeLoader, withTimeout } from "../util/format";
-import { getAccountLabel, getPrimaryMinecraftAccount } from "./accounts";
+import { getPrimaryMinecraftAccount } from "./accounts";
 import { guarded, setView } from "./core";
 import { runModrinthSearch, runProviderSearch } from "./discover";
 import { state } from "../state";
@@ -100,10 +100,13 @@ export function createHomeSection(
   const heading = document.createElement("h3");
   heading.className = "homeSectionTitle";
   heading.textContent = title;
-  const sub = document.createElement("div");
-  sub.className = "homeSectionSub";
-  sub.textContent = subtitle;
-  copy.append(heading, sub);
+  copy.append(heading);
+  if (subtitle) {
+    const sub = document.createElement("div");
+    sub.className = "homeSectionSub";
+    sub.textContent = subtitle;
+    copy.append(sub);
+  }
   header.appendChild(copy);
 
   if (action) {
@@ -401,13 +404,10 @@ export async function openHomeFeaturedPack(pack: any) {
 export async function renderHomeView(force = false) {
   if (!homePanelRoot) return;
   const generation = ++uiState.renderHomeGeneration;
-  const activeMc = getPrimaryMinecraftAccount();
   homePanelRoot.innerHTML = `
     <div class="homeHero">
       <div class="homeHeroCopy">
-        <div class="homeEyebrow">Quick actions</div>
-        <h1>Jump back in fast</h1>
-        <p>${activeMc ? `Welcome back, ${getAccountLabel(activeMc)}.` : "Your launcher shortcuts, recent activity, and pack picks all in one place."}</p>
+        <h1>Home</h1>
       </div>
       <div class="homeHeroActions">
         <button id="homeQuickLaunch" class="btn btnPrimary" type="button">Play latest version</button>
@@ -446,16 +446,9 @@ export async function renderHomeView(force = false) {
   hero.className = "homeHero";
   const heroCopy = document.createElement("div");
   heroCopy.className = "homeHeroCopy";
-  const eyebrow = document.createElement("div");
-  eyebrow.className = "homeEyebrow";
-  eyebrow.textContent = "Quick actions";
   const title = document.createElement("h1");
-  title.textContent = "Jump back in fast";
-  const sub = document.createElement("p");
-  sub.textContent = activeMc
-    ? `Welcome back, ${getAccountLabel(activeMc)}. Your recent launcher activity is ready below.`
-    : "Your launcher shortcuts, recent activity, and curated modpack picks all in one place.";
-  heroCopy.append(eyebrow, title, sub);
+  title.textContent = "Home";
+  heroCopy.append(title);
   const heroActions = document.createElement("div");
   heroActions.className = "homeHeroActions";
   const heroPlay = document.createElement("button");
@@ -484,7 +477,7 @@ export async function renderHomeView(force = false) {
   grid.className = "homeSectionGrid";
   homePanelRoot.appendChild(grid);
 
-  const latestInstancesSection = createHomeSection("Latest played instances", "Your five most recent jump-back targets.", {
+  const latestInstancesSection = createHomeSection("Recently played", "", {
     label: "Open library",
     onClick: () => {
       setLibrarySurface("library");
@@ -557,7 +550,7 @@ export async function renderHomeView(force = false) {
   latestInstancesSection.body.appendChild(latestList);
   grid.appendChild(latestInstancesSection.section);
 
-  const activitySection = createHomeSection("Recent worlds & servers", "Your last three world and server jump-back targets.", {
+  const activitySection = createHomeSection("Recent worlds & servers", "", {
     label: "Multiplayer",
     onClick: () => setView("playit")
   });
@@ -738,7 +731,7 @@ export async function renderHomeView(force = false) {
   syncedWorldsSection.body.appendChild(syncedWorldsList);
   grid.appendChild(syncedWorldsSection.section);
 
-  const discoverSection = createHomeSection("Discover modpacks", "A mixed quick-pick feed from Modrinth and CurseForge.", {
+  const discoverSection = createHomeSection("Discover modpacks", "From Modrinth and CurseForge.", {
     label: "Browse imports",
     onClick: () => {
       void guarded(async () => openCreateInstanceModal("modrinth", "details"));

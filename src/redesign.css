@@ -1,0 +1,260 @@
+/*
+  2026 redesign, loaded after index.css.
+  The same language as fishbattery.app: one surface colour per layer, hairline borders, small radii,
+  one filled accent button per screen, sentence case, Figtree. Built from the theme variables, so every
+  theme keeps its own colours (theme rules in index.css are more specific and still win where they set
+  their own look), and the user's accent colour, corner radius and pixel-font settings keep working.
+*/
+@font-face{
+  font-family: "Figtree";
+  src: url("./fonts/figtree-latin-wght.woff2") format("woff2");
+  font-weight: 300 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root{
+  --font-ui: "Figtree", system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, sans-serif;
+  --rd-card: rgba(var(--panel-rgb), .92);
+  --rd-raised: color-mix(in srgb, rgb(var(--panel-rgb)) 92%, var(--text) 8%);
+  --rd-raised-hover: color-mix(in srgb, rgb(var(--panel-rgb)) 88%, var(--text) 12%);
+  --rd-hover: color-mix(in srgb, var(--text) 4%, transparent);
+  --rd-line: color-mix(in srgb, var(--text) 8%, transparent);
+  --rd-line-strong: color-mix(in srgb, var(--text) 14%, transparent);
+  --rd-text-2: var(--muted);
+  --rd-sidebar: color-mix(in srgb, var(--bg) 94%, transparent);
+  --rd-radius: var(--r12, 8px);
+  --rd-radius-sm: max(4px, calc(var(--r12, 8px) - 2px));
+  --rd-ease: cubic-bezier(.22, 1, .36, 1);
+  --accent-ink: #04121c;
+}
+
+/* Ocean (default): the website's deep-sea ramp. */
+:root[data-theme="ocean"]{
+  --bg: #08121a;
+  --panel-rgb: 13, 25, 34;
+  --border: rgba(234, 244, 248, .08);
+  --border2: rgba(234, 244, 248, .14);
+  --text: #eaf2f5;
+  --muted: #a6b8c3;
+  --rd-raised: #142330;
+  --rd-raised-hover: #1a2c3b;
+  --rd-sidebar: rgba(5, 12, 18, .94);
+}
+:root[data-theme-bg="1"]{
+  --theme-bg-overlay: linear-gradient(180deg, rgba(5,12,18,.80), rgba(6,14,21,.90) 30%, rgba(6,14,21,.94));
+}
+
+body{ font-size: 14px; -webkit-font-smoothing: antialiased; }
+strong, b, h1, h2, h3{ font-weight: 600; }
+
+/* ---------- Window frame and sidebar ---------- */
+.windowShell{ border-color: var(--rd-line); box-shadow: none; }
+.sidebar{ background: var(--rd-sidebar); border-right: 1px solid var(--rd-line); gap: 12px; padding: 14px 12px; }
+.brand{ border: 0; background: transparent; padding: 6px 8px 10px; }
+.brandLogo{ width: 36px; height: 36px; flex: 0 0 auto; display: block; object-fit: contain; }
+.brand strong{ font-size: 15px; }
+.brand small{ color: var(--rd-text-2); }
+.nav{ gap: 2px; }
+.nav button{ border: 0; border-radius: var(--rd-radius-sm); padding: 9px 10px; color: var(--rd-text-2); font: 500 14px/1.2 var(--font-ui); }
+.nav button:hover{ background: var(--rd-hover); border-color: transparent; color: var(--text); }
+.nav button.active{ background: var(--rd-raised); border-color: transparent; color: var(--text); }
+.nav button.active .btnIcon{ background-color: var(--accent); }
+.sidebarFooter, .sidebarCapesPreview{ border: 0; background: transparent; }
+.sidebarSponsored{ border: 0; border-top: 1px solid var(--rd-line); border-radius: 0; background: transparent; box-shadow: none; padding-left: 4px; padding-right: 4px; }
+.sidebarSponsoredLabel, .sidebarSponsoredBy, .sidebarSponsoredMedia span{ text-transform: none; letter-spacing: 0; font-weight: 500; }
+.sidebarSponsoredBy{ border-radius: 4px; border-color: var(--rd-line); background: transparent; }
+.sidebarSponsoredBy:empty{ display: none; }
+.sidebarSponsoredMedia{ border-radius: var(--rd-radius-sm); border: 1px solid var(--rd-line); background: var(--rd-card); box-shadow: none; }
+.sidebarSponsoredMedia::after{ display: none; }
+.sidebarSponsored strong{ font-size: 13px; }
+
+/* ---------- Top bar: one row that shrinks instead of wrapping ---------- */
+.main{ grid-template-rows: auto 1fr; }
+.topbar{
+  min-height: 64px;
+  background: transparent;
+  border-bottom: 1px solid var(--rd-line);
+  flex-wrap: nowrap;
+  align-items: center;
+  padding-left: max(16px, calc((100% - 1180px) / 2));
+  padding-right: max(16px, calc((100% - 1180px) / 2));
+}
+.libraryTopbarTools, .libraryToolbarControls{ flex-wrap: nowrap; width: auto; }
+.libraryTopbarTools{ flex: 1 1 auto; min-width: 0; }
+.libraryTopbarTools .search{ flex: 1 1 200px; min-width: 120px; max-width: none; }
+.toolbarSelect, .toolbarSelectCompact{ min-width: 0; flex: 0 1 150px; }
+.account{ flex: 0 0 auto; margin-left: auto; }
+.accountBtn{ min-width: 0; width: auto; border-radius: var(--rd-radius); background: var(--rd-card); border-color: var(--rd-line); }
+.accountBtn:hover{ background: var(--rd-raised); border-color: var(--rd-line-strong); }
+.avatar{ border-radius: var(--rd-radius-sm); background: var(--rd-raised); border-color: var(--rd-line); color: var(--rd-text-2); }
+.accountMeta strong{ font-weight: 600; }
+.search, .searchLarge{ border-radius: var(--rd-radius); background: var(--rd-card); border-color: var(--rd-line-strong); box-shadow: none; }
+select, .setControl{ border-radius: var(--rd-radius); }
+select:focus{ box-shadow: 0 0 0 2px rgba(var(--accent-rgb), .35); }
+.toolbarSelect select{ background-color: var(--rd-card); border-color: var(--rd-line-strong); }
+.topActions, .homeHeroActions{ width: auto; flex-wrap: wrap; }
+.topActions .btn, .homeHeroActions .btn{ flex: 0 0 auto; }
+@media (max-width: 1199px){
+  .accountMeta{ display: none; }
+  .accountBtn{ padding: 6px; }
+}
+
+/* ---------- Content column: capped and centred; the scrollbar stays at the window edge ---------- */
+.content{ padding: 20px max(24px, calc((100% - 1180px) / 2)) 32px; }
+
+/* ---------- Buttons: one filled accent, everything else a quiet raised surface ---------- */
+.btn{
+  border-radius: var(--rd-radius);
+  border-color: var(--rd-line-strong);
+  background: var(--rd-raised);
+  font: 500 14px/1.2 var(--font-ui);
+  padding: 9px 14px;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.05);
+  transition: background-color 150ms var(--rd-ease), transform 120ms var(--rd-ease);
+}
+.btn:hover{ background: var(--rd-raised-hover); }
+.btn:active{ transform: scale(.98); }
+.btnPrimary{ background: var(--accent); border-color: transparent; color: var(--accent-ink); box-shadow: inset 0 1px 0 rgba(255,255,255,.35); }
+.btnPrimary:hover{ background: color-mix(in srgb, var(--accent) 86%, white 14%); }
+.btnPrimary .btnIconImage{ filter: none; }
+
+/* ---------- Cards ---------- */
+.card, .homeStyleTile, .settingsPanel .card{
+  background: var(--rd-card);
+  border: 1px solid var(--rd-line);
+  border-radius: var(--rd-radius);
+  box-shadow: none;
+}
+.instanceThumb, .homeInstanceCardIcon, .homeCompactThumb, .thumb{ border-radius: var(--rd-radius-sm); box-shadow: none; border-color: var(--rd-line); }
+.instanceThumb img, .homeInstanceCardIcon img{ border-radius: var(--rd-radius-sm) !important; } /* inline style sets 16px */
+
+/* ---------- Home: an open page, not a stack of boxes ---------- */
+.homePanelRoot{ gap: 36px; }
+.homeHero{ background: transparent; border: 0; border-radius: 0; padding: 6px 2px 4px; }
+.homeHeroCopy h1{ font-size: 28px; letter-spacing: -.01em; line-height: 1.15; margin: 0; }
+.homeEyebrow, .libraryEyebrow{ text-transform: none; letter-spacing: 0; font-size: 13px; color: var(--rd-text-2); }
+.homeSection{ background: transparent; border: 0; border-radius: 0; padding: 0; gap: 12px; }
+.homeSectionGrid{ gap: 36px; }
+.homeSectionTitle, .sectionTitle h2{ font-size: 15px; letter-spacing: 0; }
+.homeSectionSub, .homeCardSub{ color: var(--rd-text-2); }
+.homeSectionActionBtn{ background: transparent; border-color: transparent; box-shadow: none; color: var(--rd-text-2); padding: 6px 8px; }
+.homeSectionActionBtn:hover{ background: var(--rd-hover); color: var(--text); }
+.homeLoading, .homeEmpty{ border: 0; padding: 0; background: transparent; font-size: 13px; border-radius: 0; }
+.homeInstanceList{ grid-template-columns: 1fr; gap: 0; }
+.homeInstanceCard{
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--rd-line);
+  border-radius: 0;
+  padding: 10px 8px;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+}
+.homeInstanceCard:first-child{ border-top: 1px solid var(--rd-line); }
+.homeInstanceCard:hover{ background: var(--rd-hover); border-color: var(--rd-line); transform: none; }
+.homeInstanceCardIcon{ width: 40px; height: 40px; }
+.homeCompactRow, .homeRecentCard{ background: var(--rd-raised); border: 1px solid var(--rd-line); border-radius: var(--rd-radius); }
+.homeCompactRow:hover, .homeRecentCard:hover, .homeStyleTile:hover{ transform: none; border-color: var(--rd-line-strong); }
+.homeInstanceCard .btnPrimary, .homeCompactRow .btnPrimary, .homeRecentCard .btnPrimary{
+  background: transparent;
+  border-color: var(--rd-line-strong);
+  color: var(--text);
+  box-shadow: none;
+}
+.homeInstanceCard .btnPrimary:hover, .homeCompactRow .btnPrimary:hover{ background: var(--rd-raised-hover); }
+.homeInstanceCard .btnPrimary .btnIcon, .homeCompactRow .btnPrimary .btnIcon{ background-color: var(--accent); }
+/* Discover: icon rows instead of stretched art */
+.homeDiscoverGrid{ grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 0 24px; }
+.homeDiscoverCard{
+  grid-template-columns: 48px minmax(0, 1fr);
+  column-gap: 12px;
+  row-gap: 2px;
+  align-content: start;
+  padding: 12px 4px;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--rd-line);
+  border-radius: 0;
+}
+.homeDiscoverCard:hover{ background: var(--rd-hover); transform: none; border-color: var(--rd-line); }
+.homeDiscoverArt{ grid-column: 1; grid-row: 1 / span 4; width: 48px; height: 48px; aspect-ratio: auto; border-radius: var(--rd-radius-sm); }
+.homeDiscoverCard > :not(.homeDiscoverArt){ grid-column: 2; }
+
+/* ---------- Library: flat cards sized by the content column ---------- */
+.libraryGrid, .instanceGroupGrid{ grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+.instanceGroupHeader{ margin: 8px 0 4px; }
+.instanceGroupHeader strong{ text-transform: none; letter-spacing: 0; font-size: 14px; color: var(--text); }
+.instanceGroupLine{ display: none; }
+.instanceGroupCount{ border: 0; padding: 0; background: transparent; }
+.instanceGroupEmpty{ border: 0; padding: 0; background: transparent; }
+.instanceStatusChip, .instanceBadge{ border-radius: 4px; text-transform: none; letter-spacing: 0; }
+.instanceCard, .instanceCard--compact,
+.instanceCard--modpack, .instanceCard--imported{
+  background: var(--rd-card);
+  border: 1px solid var(--rd-line);
+  border-radius: var(--rd-radius);
+  box-shadow: none;
+}
+.instanceCard:hover{ transform: none; background: var(--rd-raised); border-color: var(--rd-line-strong); box-shadow: none; }
+.instanceCard.active{ border-color: rgba(var(--accent-rgb), .45); box-shadow: none; }
+.instanceCard--compact .instanceCardInner{ flex-wrap: nowrap; align-items: center; padding: 16px; gap: 16px; min-height: 104px; }
+.instanceCard--compact .instanceThumb{ width: 64px; height: 64px; }
+.instanceCard--compact .instanceThumb img{ border-radius: var(--rd-radius) !important; }
+.instanceCard--compact .instanceCardMeta{ flex: 1 1 auto; min-width: 0; gap: 6px; }
+.instanceCard--compact .instanceCardTitleRow strong{
+  font-size: 16px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  overflow-wrap: normal;
+}
+.instanceCard--compact .instanceSubtext{ font-size: 13px; }
+/* Hover actions sit over the right edge, so hidden buttons don't squeeze the name */
+.instanceCard--compact .instanceCardActions{
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: auto;
+  gap: 6px;
+  padding-left: 24px;
+  background: linear-gradient(90deg, transparent, var(--rd-raised) 24px);
+}
+.instanceHoverPlay{ border-radius: var(--rd-radius-sm); min-height: 32px; padding: 0 12px; background: transparent; border-color: var(--rd-line-strong); color: var(--text); box-shadow: none; }
+.instanceHoverPlay.btnPrimary{ background: transparent; border-color: var(--rd-line-strong); color: var(--text); }
+.instanceHoverPlay .btnIcon{ background-color: var(--accent); }
+.instanceHoverPlay span{ font-weight: 500; font-size: 13px; }
+.instanceHoverMore{ width: 32px; height: 32px; border-radius: var(--rd-radius-sm); border: 1px solid var(--rd-line-strong); background: var(--rd-card); box-shadow: none; color: var(--rd-text-2); }
+.instanceHoverMore:hover{ color: var(--text); background: var(--rd-raised); }
+.instanceDeleteBtn:hover{ color: var(--danger); }
+@media (max-width: 1600px){
+  /* index.css wraps the actions below the name at this width; keep them on the card edge */
+  .instanceCard--compact .instanceCardInner{ flex-wrap: nowrap; align-items: center; }
+  .instanceCard--compact .instanceCardActions{ width: auto; }
+}
+
+/* ---------- Settings: a text list on the left, rows on the right ---------- */
+.settingsNav, .settingsPanel{ background: transparent; border: 0; border-radius: 0; padding: 0; box-shadow: none; }
+.settingsPanel.settingsPanelAnimating{ box-shadow: none; }
+.setNavBtn{ border-bottom: 0; border-radius: var(--rd-radius-sm); color: var(--rd-text-2); padding: 8px 10px; }
+.setNavBtn:hover{ transform: none; background: var(--rd-hover); color: var(--text); }
+.setNavBtn.active{ transform: none; background: var(--rd-raised); color: var(--text); }
+.setRow{ border: 0; border-bottom: 1px solid var(--rd-line); border-radius: 0; background: transparent; margin: 0; padding: 14px 4px; }
+.setPanel h3{ font-size: 15px; margin: 18px 0 4px; }
+.setPanel h3:first-child{ margin-top: 0; }
+.setHelp{ color: var(--rd-text-2); }
+.switch{ flex: 0 0 auto; width: 40px; height: 24px; }
+.slider{ background: var(--rd-raised); border-color: var(--rd-line-strong); }
+.slider:before{ width: 16px; height: 16px; left: 3px; top: 3px; background: var(--muted); }
+.switch input:checked + .slider{ background: var(--accent); border-color: transparent; }
+.switch input:checked + .slider:before{ transform: translateX(16px); background: var(--accent-ink); }
+
+@media (max-width: 1099px){
+  .app{ grid-template-columns: 220px 1fr; }
+}
+
+@media (prefers-reduced-motion: reduce){
+  .btn{ transition: none; }
+  .btn:active{ transform: none; }
+}

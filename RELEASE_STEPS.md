@@ -74,6 +74,15 @@ git push origin v0.4.0
 
 This triggers `.github/workflows/release.yml`.
 
+### Without a computer (GitHub app or github.com)
+
+1. Open **Actions → Tag release → Run workflow** (branch: `main`).
+2. Enter the version without the `v`, for example `0.8.0-beta.2`, and run it.
+
+The workflow checks that `package.json`, `tauri.conf.json` and `Cargo.toml` on `main` have that
+version, that `CHANGELOG.md` has a `## vX.Y.Z` section and that the tag doesn't exist yet. It then
+creates the tag on `main` and starts `release.yml` on it. Continue with "Monitor GitHub Actions run" below.
+
 ### Beta releases
 
 Tag a pre-release with `-beta.N` or `-rc.N` (and set the same version in `package.json`,

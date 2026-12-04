@@ -201,6 +201,10 @@ export type AppSettings = {
   surfaceAlpha: number;
   cornerRadius: number;
   borderThickness: number;
+  // "auto" scales the interface with the window size; a number is a fixed scale in percent.
+  uiScale: "auto" | number;
+  // Bumped when a redesign changes defaults, so settings saved under the old defaults migrate once.
+  designVersion: number;
   pixelFont: boolean;
   customBackgroundDataUrl: string;
   updateChannel: "stable" | "beta";
