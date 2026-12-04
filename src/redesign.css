@@ -52,7 +52,7 @@ strong, b, h1, h2, h3{ font-weight: 600; }
 .windowShell{ border-color: var(--rd-line); box-shadow: none; }
 .sidebar{ background: var(--rd-sidebar); border-right: 1px solid var(--rd-line); gap: 12px; padding: 14px 12px; }
 .brand{ border: 0; background: transparent; padding: 6px 8px 10px; }
-.brandLogo{ width: 32px; height: auto; flex: 0 0 auto; display: block; }
+.brandLogo{ width: 36px; height: 36px; flex: 0 0 auto; display: block; object-fit: contain; }
 .brand strong{ font-size: 15px; }
 .brand small{ color: var(--rd-text-2); }
 .nav{ gap: 2px; }
