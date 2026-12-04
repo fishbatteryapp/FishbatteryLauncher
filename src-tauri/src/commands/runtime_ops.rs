@@ -6602,8 +6602,10 @@ pub async fn mods_sync_bridge(
             .next()
             .and_then(|x| x.parse::<u32>().ok())
             .unwrap_or(0);
-        // Bridge release channel currently targets modern Fabric/Quilt builds 1.20+ through 1.21.x.
-        major == 1 && (20..=21).contains(&minor)
+        // Bridge release channel targets modern Fabric/Quilt builds: 1.20 through 1.21.x, and
+        // the unobfuscated 26.x versions. On 26.x a missing jar never blocks the launch (see
+        // lifecycle::bridge_supported_mc_version).
+        (major == 1 && (20..=21).contains(&minor)) || major >= 26
     };
     if !supported {
         return Ok(json!({
