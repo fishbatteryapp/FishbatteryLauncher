@@ -679,7 +679,8 @@ declare global {
         | { ok: true; canceled: false; path: string }
         | { ok: false; canceled: true }
       >;
-      instancesImport: () => Promise<
+      instancesPickArchive: () => Promise<string | null>;
+      instancesImport: (path?: string) => Promise<
         | {
             ok: true;
             canceled: false;
@@ -923,6 +924,7 @@ declare global {
       ) => Promise<{ instance: any; notes: string[] }>;
       packArchiveImport: (payload: {
         provider: "auto" | "curseforge" | "technic" | "atlauncher" | "ftb";
+        path?: string;
         defaults?: {
           name?: string;
           mcVersion?: string;

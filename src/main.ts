@@ -103,7 +103,7 @@ import { AD_PRIVACY_URL, hasAdMeasurementConsent, loadSponsoredBannersFromFeed, 
 import { DISCOVER_LOADER_FILTER_SET, renderDiscoverPage, resetDiscoverPaging, runModrinthSearch, runProviderSearch, setDiscoverKind } from "./features/discover";
 import { appendLog, logLinesForInstance, renderDebugLogsVisibility, renderLaunchDiagnosis, renderSessionLogs, runLaunchDiagnosis, setLogFilterMode } from "./features/logs";
 import { applyActionButtonIcons, bootLauncher, forceRevealStartupShell, guarded, queueTopbarDragMove, saveUiPreferences, setGlobalActionBusy, setStartupProgress, setStatus, setView, stopTopbarDrag, syncWindowMaxButtonState } from "./features/core";
-import { applyCreateFlowButtonIcons, applyInstancePreset, buildInstanceOriginPatch, closeModal, ensureFabricApiForFabricInstance, ensureRunningStatusPoll, fillCreateVersionOptions, getEffectiveRuntimeLoader, getIconPreviewLayout, getInstanceDisplayLoader, getLaunchContextInstanceId, getPersistedDisplayLoader, getPreferredInstanceId, getSelectedIconTransformPayload, getSelectedInstance, launchForInstance, openCreateInstanceModal, optimizeActiveModalInstance, quickLaunchLatestVanillaClient, refreshEditedInstanceWorkspace, refreshPresetDropdownAvailability, renderCreateFilterButtons, renderIconTransformUi, renderInstanceInstalledList, renderInstancePage, renderInstances, renderModalInstanceSyncToggle, resetSelectedIconTransform, restoreActiveModalOptimization, runInstanceModrinthContentSearch, setActiveInstanceContentMenu, setCreateFlowStage, setCreateSource, setIconPreviewSource, setInstanceContentFilter, setInstanceLaunchPending, setInstanceTab, setInstanceUploadMenuOpen, setLibrarySurface, setModalTab, updateCreateLoaderUi, updateTopbarRunningPill, withModalProgress } from "./features/instances";
+import { applyCreateFlowButtonIcons, applyInstancePreset, buildInstanceOriginPatch, captureCreateForm, closeModal, ensureFabricApiForFabricInstance, ensureRunningStatusPoll, fillCreateVersionOptions, getEffectiveRuntimeLoader, getIconPreviewLayout, getInstanceDisplayLoader, getLaunchContextInstanceId, getPersistedDisplayLoader, getPreferredInstanceId, getSelectedIconTransformPayload, getSelectedInstance, launchForInstance, openCreateInstanceModal, optimizeActiveModalInstance, quickLaunchLatestVanillaClient, refreshEditedInstanceWorkspace, refreshPresetDropdownAvailability, renderCreateFilterButtons, renderIconTransformUi, renderInstanceInstalledList, renderInstancePage, renderInstances, renderModalInstanceSyncToggle, resetSelectedIconTransform, restoreActiveModalOptimization, runInstanceModrinthContentSearch, setActiveInstanceContentMenu, setCreateFlowStage, setCreateSource, setIconPreviewSource, setInstanceContentFilter, setInstanceLaunchPending, setInstanceTab, setInstanceUploadMenuOpen, setLibrarySurface, setModalTab, updateCreateLoaderUi, updateTopbarRunningPill, withModalProgress } from "./features/instances";
 import { applyNativeWindowSettings, applySettingsToDom, applyUiPreferencesFromSettings, getSettings, renderSettingsPanels, setSettings, setSettingsTab, syncUpdaterBusyBanner } from "./features/settings";
 import { buildModUpdateSummary, pickAndAdd, renderCompatibilityGuidance, renderInstanceMods, renderLocalContent, runInstanceModrinthModsSearch, runTrackedInstall } from "./features/content";
 import { disablePlayitAutoTunnelForInstance, findPreferredServerTarget, handleDetectedLanPort, importSelectedExternalProfile, isPlayitLanWorldClosedLog, parsePlayitLanPortFromLog, refreshExternalProfiles, renderServerEntries, resetPlayitAutoTunnelState } from "./features/multiplayer";
@@ -694,50 +694,67 @@ providerSearchInput.onkeydown = (e) => {
   e.preventDefault();
   void guarded(async () => runProviderSearch());
 };
-btnCreateImportNow.onclick = () =>
-  guarded(async () => {
-    await withModalProgress("Importing modpack", "Selecting archive...", async (update) => {
-      // Fast-path import button in create modal.
-      const res = await backend.instancesImport();
-      if (!res.ok || res.canceled) return;
-      trackEvent("modpack_install", { source: "archive", loader: String(res.instance?.loader || "") });
-      if (res.instance?.id && res.instance?.mcVersion && res.instance?.loader) {
-        update?.("Preparing loader/runtime...");
-        await ensureFabricApiForFabricInstance(res.instance.id, res.instance.mcVersion, res.instance.loader as LoaderKind);
+// Archive import from the create dialog: the file is picked while the dialog is open, then the
+// dialog closes and the import runs in the background.
+async function importArchiveFromCreateDialog() {
+  const form = captureCreateForm();
+  const path = await backend.instancesPickArchive();
+  if (!path) return;
+  closeModal();
+  const res = await runTrackedInstall("Importing modpack", async (update) => {
+    update("Unpacking archive");
+    const res = await backend.instancesImport(path);
+    if (!res.ok || res.canceled) return res;
+    trackEvent("modpack_install", { source: "archive", loader: String(res.instance?.loader || "") });
+    if (res.instance?.id && res.instance?.mcVersion && res.instance?.loader) {
+      update("Preparing loader/runtime");
+      await ensureFabricApiForFabricInstance(res.instance.id, res.instance.mcVersion, res.instance.loader as LoaderKind);
+    }
+    if (res.instance?.id) {
+      await backend.instancesUpdate(res.instance.id, buildInstanceOriginPatch("imported", "archive", "Imported archive"));
+    }
+    if (form.iconPath && res.instance?.id) {
+      update("Applying icon");
+      try {
+        await backend.instancesSetIconFromFile(res.instance.id, form.iconPath, form.iconTransform);
+      } catch (err: any) {
+        appendLog(`[icon] Failed applying selected icon: ${String(err?.message ?? err)}`);
       }
-      if (res.instance?.id) {
-        await backend.instancesUpdate(res.instance.id, buildInstanceOriginPatch("imported", "archive", "Imported archive"));
-      }
-      if (uiState.selectedCreateIconPath && res.instance?.id) {
-        update?.("Applying icon...");
-        try {
-          await backend.instancesSetIconFromFile(res.instance.id, uiState.selectedCreateIconPath, getSelectedIconTransformPayload());
-        } catch (err: any) {
-          appendLog(`[icon] Failed applying selected icon: ${String(err?.message ?? err)}`);
-        }
-      }
-      update?.("Refreshing library...");
-      state.instances = await backend.instancesList();
-      await renderInstances();
-      appendLog(`[instance] Imported "${res.instance?.name ?? "instance"}"`);
-      closeModal();
-    });
+    }
+    update("Refreshing library");
+    return res;
   });
+  if (!res.ok || res.canceled) return;
+  state.instances = await backend.instancesList();
+  await renderInstances();
+  appendLog(`[instance] Imported "${res.instance?.name ?? "instance"}"`);
+}
+
+btnCreateImportNow.onclick = () => guarded(importArchiveFromCreateDialog);
 btnProviderImportArchive.onclick = () =>
   guarded(async () => {
     // Provider archive import path (CurseForge/Technic/ATLauncher/FTB).
+    const form = captureCreateForm();
+    const mcVersion = newVersion.value || undefined;
     const provider =
-      uiState.createSource === "curseforge" || uiState.createSource === "technic" || uiState.createSource === "atlauncher" || uiState.createSource === "ftb"
-        ? uiState.createSource
+      form.source === "curseforge" || form.source === "technic" || form.source === "atlauncher" || form.source === "ftb"
+        ? form.source
         : "auto";
-    const res = await backend.packArchiveImport({
-      provider,
-      defaults: {
-        name: newName.value?.trim() || undefined,
-        mcVersion: newVersion.value || undefined,
-        accountId: instanceAccount.value || null,
-        memoryMb: Number(newMem.value || 6144)
-      }
+    const path = await backend.instancesPickArchive();
+    if (!path) return;
+    closeModal();
+    const res = await runTrackedInstall("Importing pack archive", async (update) => {
+      update("Unpacking archive");
+      return backend.packArchiveImport({
+        provider,
+        path,
+        defaults: {
+          name: form.name,
+          mcVersion,
+          accountId: form.accountId,
+          memoryMb: form.memoryMb || 6144
+        }
+      });
     });
     if (!res.ok || res.canceled) return;
     trackEvent("modpack_install", { source: provider, loader: String(res.result?.instance?.loader || "") });
@@ -751,26 +768,26 @@ btnProviderImportArchive.onclick = () =>
         )
       );
       // Prefer user-selected icon override; fallback to provider icon/fallback badge.
-      if (uiState.selectedCreateIconPath) {
+      if (form.iconPath) {
         try {
           await backend.instancesSetIconFromFile(
             res.result.instance.id,
-            uiState.selectedCreateIconPath,
-            getSelectedIconTransformPayload()
+            form.iconPath,
+            form.iconTransform
           );
         } catch (err: any) {
           appendLog(`[icon] Failed applying selected icon: ${String(err?.message ?? err)}`);
         }
-      } else if (uiState.selectedProviderPack?.iconUrl) {
+      } else if (form.providerPack?.iconUrl) {
         try {
-          await backend.instancesSetIconFromUrl(res.result.instance.id, uiState.selectedProviderPack.iconUrl);
+          await backend.instancesSetIconFromUrl(res.result.instance.id, form.providerPack.iconUrl);
         } catch {
-          await backend.instancesSetIconFallback(res.result.instance.id, uiState.selectedProviderPack.name || "Pack", "blue");
+          await backend.instancesSetIconFallback(res.result.instance.id, form.providerPack.name || "Pack", "blue");
         }
       } else {
         await backend.instancesSetIconFallback(
           res.result.instance.id,
-          uiState.selectedProviderPack?.name || res.result.instance?.name || "Pack",
+          form.providerPack?.name || res.result.instance?.name || "Pack",
           "blue"
         );
       }
@@ -780,7 +797,6 @@ btnProviderImportArchive.onclick = () =>
     appendLog(
       `[pack-import] ${provider} -> ${res.result.detectedFormat}: "${res.result.instance?.name}" (${(res.result.notes || []).join(" | ")})`
     );
-    closeModal();
   });
 
 btnRefreshLocalModrinthProfiles.onclick = () =>
@@ -943,65 +959,39 @@ modalCreate.onclick = () =>
     if (uiState.modalMode === "create") {
       // Source-specific create flow.
       if (uiState.createSource === "import") {
-        await withModalProgress("Importing modpack", "Selecting archive...", async (update) => {
-          const res = await backend.instancesImport();
-          if (!res.ok || res.canceled) return;
-          trackEvent("modpack_install", { source: "archive", loader: String(res.instance?.loader || "") });
-          if (res.instance?.id && res.instance?.mcVersion && res.instance?.loader) {
-            update?.("Preparing loader/runtime...");
-            await ensureFabricApiForFabricInstance(res.instance.id, res.instance.mcVersion, res.instance.loader as LoaderKind);
-          }
-          if (res.instance?.id) {
-            await backend.instancesUpdate(res.instance.id, buildInstanceOriginPatch("imported", "archive", "Imported archive"));
-          }
-          if (uiState.selectedCreateIconPath && res.instance?.id) {
-            update?.("Applying icon...");
-            try {
-              await backend.instancesSetIconFromFile(
-                res.instance.id,
-                uiState.selectedCreateIconPath,
-                getSelectedIconTransformPayload()
-              );
-            } catch (err: any) {
-              appendLog(`[icon] Failed applying selected icon: ${String(err?.message ?? err)}`);
-            }
-          }
-          update?.("Refreshing library...");
-          state.instances = await backend.instancesList();
-          await renderInstances();
-          appendLog(`[instance] Imported "${res.instance?.name ?? "instance"}"`);
-          closeModal();
-        });
+        await importArchiveFromCreateDialog();
         return;
       }
 
+      const form = captureCreateForm();
       if (
-        uiState.createSource === "modrinth" ||
-        uiState.createSource === "curseforge" ||
-        uiState.createSource === "technic" ||
-        uiState.createSource === "atlauncher" ||
-        uiState.createSource === "ftb"
+        form.source === "modrinth" ||
+        form.source === "curseforge" ||
+        form.source === "technic" ||
+        form.source === "atlauncher" ||
+        form.source === "ftb"
       ) {
-        if (uiState.createSource !== "modrinth") {
-          if (!uiState.selectedProviderPack?.id) {
+        if (form.source !== "modrinth") {
+          const providerPack = form.providerPack;
+          if (!providerPack?.id) {
             alert("Select a pack from search results first.");
             return;
           }
-          if (uiState.createSource === "technic") {
+          if (form.source === "technic") {
             alert(
-              `${uiState.createSource.toUpperCase()} direct install is not available in this build.\nUse "Import pack archive" below to install from a local provider export.`
+              `${form.source.toUpperCase()} direct install is not available in this build.\nUse "Import pack archive" below to install from a local provider export.`
             );
             return;
           }
           closeModal();
           const installed = await runTrackedInstall(
-            `Installing ${uiState.selectedProviderPack.name}`,
+            `Installing ${providerPack.name}`,
             async (update) => {
               update("Creating instance");
-              const installed = await backend.providerPacksInstall(uiState.createSource, uiState.selectedProviderPack.id, {
-                name: newName.value?.trim() || undefined,
-                accountId: instanceAccount.value || null,
-                memoryMb: Number(newMem.value || 6144)
+              const installed = await backend.providerPacksInstall(form.source, providerPack.id, {
+                name: form.name,
+                accountId: form.accountId,
+                memoryMb: form.memoryMb || 6144
               });
               if (installed?.instance?.id && installed.instance?.mcVersion && installed.instance?.loader) {
                 update("Preparing loader/runtime");
@@ -1012,30 +1002,30 @@ modalCreate.onclick = () =>
                 );
               }
               if (installed?.instance?.id) {
-                trackEvent("modpack_install", { source: String(uiState.createSource), loader: String(installed.instance?.loader || "") });
+                trackEvent("modpack_install", { source: String(form.source), loader: String(installed.instance?.loader || "") });
                 await backend.instancesUpdate(
                   installed.instance.id,
-                  buildInstanceOriginPatch("modpack", uiState.createSource, titleCaseWords(uiState.createSource))
+                  buildInstanceOriginPatch("modpack", form.source, titleCaseWords(form.source))
                 );
                 update("Applying icon");
-                if (uiState.selectedCreateIconPath) {
+                if (form.iconPath) {
                   try {
                     await backend.instancesSetIconFromFile(
                       installed.instance.id,
-                      uiState.selectedCreateIconPath,
-                      getSelectedIconTransformPayload()
+                      form.iconPath,
+                      form.iconTransform
                     );
                   } catch (err: any) {
                     appendLog(`[icon] Failed applying selected icon: ${String(err?.message ?? err)}`);
                   }
-                } else if (uiState.selectedProviderPack?.iconUrl) {
+                } else if (providerPack?.iconUrl) {
                   try {
-                    await backend.instancesSetIconFromUrl(installed.instance.id, uiState.selectedProviderPack.iconUrl);
+                    await backend.instancesSetIconFromUrl(installed.instance.id, providerPack.iconUrl);
                   } catch {
-                    await backend.instancesSetIconFallback(installed.instance.id, uiState.selectedProviderPack.name || "Pack", "blue");
+                    await backend.instancesSetIconFallback(installed.instance.id, providerPack.name || "Pack", "blue");
                   }
                 } else {
-                  await backend.instancesSetIconFallback(installed.instance.id, uiState.selectedProviderPack.name || "Pack", "blue");
+                  await backend.instancesSetIconFallback(installed.instance.id, providerPack.name || "Pack", "blue");
                 }
               }
               update("Refreshing library");
@@ -1044,25 +1034,26 @@ modalCreate.onclick = () =>
           );
           state.instances = await backend.instancesList();
           await renderInstances();
-          appendLog(`[provider] Installed ${uiState.createSource} pack "${installed.instance?.name}" (${(installed.notes || []).join(" | ")})`);
+          appendLog(`[provider] Installed ${form.source} pack "${installed.instance?.name}" (${(installed.notes || []).join(" | ")})`);
           return;
         }
         // Modrinth catalog install flow.
-        if (!uiState.selectedModrinthPack) {
+        const modrinthPack = form.modrinthPack;
+        if (!modrinthPack) {
           alert("Select a Modrinth pack first.");
           return;
         }
         closeModal();
         const res = await runTrackedInstall(
-          `Installing ${uiState.selectedModrinthPack.title}`,
+          `Installing ${modrinthPack.title}`,
           async (update) => {
             update("Creating instance");
             const res = await backend.modrinthPacksInstall({
-              projectId: uiState.selectedModrinthPack.projectId,
-              versionId: uiState.selectedModrinthPack.latestVersionId || undefined,
-              nameOverride: newName.value?.trim() || uiState.selectedModrinthPack.title,
-              accountId: instanceAccount.value || null,
-              memoryMb: Number(newMem.value || 6144)
+              projectId: modrinthPack.projectId,
+              versionId: modrinthPack.latestVersionId || undefined,
+              nameOverride: form.name || modrinthPack.title,
+              accountId: form.accountId,
+              memoryMb: form.memoryMb || 6144
             });
             if (res.instance?.id && res.instance?.mcVersion && res.instance?.loader) {
               update("Preparing loader/runtime");
@@ -1072,25 +1063,25 @@ modalCreate.onclick = () =>
               trackEvent("modpack_install", { source: "modrinth", loader: String(res.instance?.loader || "") });
               await backend.instancesUpdate(res.instance.id, buildInstanceOriginPatch("modpack", "modrinth", "Modrinth"));
               update("Applying icon");
-              if (uiState.selectedCreateIconPath) {
+              if (form.iconPath) {
                 try {
                   await backend.instancesSetIconFromFile(
                     res.instance.id,
-                    uiState.selectedCreateIconPath,
-                    getSelectedIconTransformPayload()
+                    form.iconPath,
+                    form.iconTransform
                   );
                 } catch (err: any) {
                   appendLog(`[icon] Failed applying selected icon: ${String(err?.message ?? err)}`);
                 }
-              } else if (uiState.selectedModrinthPack.iconUrl) {
+              } else if (modrinthPack.iconUrl) {
                 try {
-                  await backend.instancesSetIconFromUrl(res.instance.id, uiState.selectedModrinthPack.iconUrl);
+                  await backend.instancesSetIconFromUrl(res.instance.id, modrinthPack.iconUrl);
                 } catch (err: any) {
                   appendLog(`[icon] Failed downloading pack icon: ${String(err?.message ?? err)}`);
-                  await backend.instancesSetIconFallback(res.instance.id, uiState.selectedModrinthPack.title, "blue");
+                  await backend.instancesSetIconFallback(res.instance.id, modrinthPack.title, "blue");
                 }
               } else {
-                await backend.instancesSetIconFallback(res.instance.id, uiState.selectedModrinthPack.title, "blue");
+                await backend.instancesSetIconFallback(res.instance.id, modrinthPack.title, "blue");
               }
             }
             update("Refreshing library");
@@ -1100,7 +1091,7 @@ modalCreate.onclick = () =>
         state.instances = await backend.instancesList();
         await renderInstances();
         appendLog(
-          `[modrinth] Installed "${uiState.selectedModrinthPack.title}" as "${res.instance?.name}" (${res.version?.versionNumber ?? "latest"}).`
+          `[modrinth] Installed "${modrinthPack.title}" as "${res.instance?.name}" (${res.version?.versionNumber ?? "latest"}).`
         );
         return;
       }

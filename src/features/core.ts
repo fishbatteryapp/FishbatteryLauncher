@@ -209,19 +209,32 @@ export async function withGlobalActionProgress<T>(
   }
 }
 
-// Guarded.
+// Guarded: one user action at a time. A long action (an install or import) calls releaseGuard()
+// once its dialog has closed, so the rest of the launcher is usable while it runs.
+let guardToken = 0;
 export async function guarded(fn: () => Promise<void>) {
   if (uiState.busy) return;
   uiState.busy = true;
+  const token = ++guardToken;
   void renderSponsoredBannerState();
   renderConsentBannerState();
   try {
     await fn();
   } finally {
-    uiState.busy = false;
-    void renderSponsoredBannerState();
-    renderConsentBannerState();
+    if (token === guardToken) {
+      uiState.busy = false;
+      void renderSponsoredBannerState();
+      renderConsentBannerState();
+    }
   }
+}
+
+export function releaseGuard() {
+  if (!uiState.busy) return;
+  guardToken += 1;
+  uiState.busy = false;
+  void renderSponsoredBannerState();
+  renderConsentBannerState();
 }
 
 export function getContentViewForPage(which: "home" | "library" | "capes" | "playit" | "settings") {

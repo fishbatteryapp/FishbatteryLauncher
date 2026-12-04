@@ -696,6 +696,7 @@ export async function runModrinthSearch() {
     btn.className = "btn";
     const selected = uiState.selectedModrinthPack?.projectId === h.projectId;
     btn.textContent = selected ? "Active" : "Choose";
+    btn.dataset.projectId = String(h.projectId);
     btn.onclick = () => {
       uiState.selectedModrinthPack = {
         projectId: h.projectId,
@@ -703,7 +704,10 @@ export async function runModrinthSearch() {
         latestVersionId: h.latestVersionId,
         iconUrl: h.iconUrl
       };
-      void runModrinthSearch();
+      // Only the buttons change; searching again would reload every icon and lose the scroll position.
+      modrinthSearchResults.querySelectorAll<HTMLButtonElement>("button[data-project-id]").forEach((other) => {
+        other.textContent = other.dataset.projectId === String(h.projectId) ? "Active" : "Choose";
+      });
     };
     row.appendChild(btn);
 
@@ -797,9 +801,12 @@ export async function runProviderSearch() {
     btn.className = "btn";
     const selected = uiState.selectedProviderPack?.id === h.id;
     btn.textContent = selected ? "Active" : "Choose";
+    btn.dataset.packId = String(h.id);
     btn.onclick = () => {
       uiState.selectedProviderPack = { id: h.id, name: h.name, iconUrl: h.iconUrl || null };
-      void runProviderSearch();
+      providerSearchResults.querySelectorAll<HTMLButtonElement>("button[data-pack-id]").forEach((other) => {
+        other.textContent = other.dataset.packId === String(h.id) ? "Active" : "Choose";
+      });
     };
     row.appendChild(btn);
 

@@ -83,7 +83,9 @@ strong, b, h1, h2, h3{ font-weight: 600; }
 .libraryTopbarTools, .libraryToolbarControls{ flex-wrap: nowrap; width: auto; }
 .libraryTopbarTools{ flex: 1 1 auto; min-width: 0; }
 .libraryTopbarTools .search{ flex: 1 1 200px; min-width: 120px; max-width: none; }
-.toolbarSelect, .toolbarSelectCompact{ min-width: 0; flex: 0 1 150px; }
+/* Sized to their longest option (icon + text + arrow); the search box is what gives way. */
+.toolbarSelect, .toolbarSelectCompact{ min-width: 0; flex: 0 0 auto; }
+.toolbarSelect select{ width: auto; min-width: 0; }
 .account{ flex: 0 0 auto; margin-left: auto; }
 .accountBtn{ min-width: 0; width: auto; border-radius: var(--rd-radius); background: var(--rd-card); border-color: var(--rd-line); }
 .accountBtn:hover{ background: var(--rd-raised); border-color: var(--rd-line-strong); }

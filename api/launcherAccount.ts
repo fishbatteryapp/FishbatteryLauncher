@@ -238,6 +238,15 @@ function shouldInvalidateLocalSession(statusCode: number, message: string): bool
   return false;
 }
 
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+// Retry-After in seconds, kept between 1 and 10 seconds; 2 seconds when missing.
+export function retryAfterMs(header: string | null): number {
+  const seconds = Number(String(header ?? "").trim());
+  if (!Number.isFinite(seconds) || seconds <= 0) return 2000;
+  return Math.min(10, Math.max(1, seconds)) * 1000;
+}
+
 async function requestAuth(
   path: string,
   init: { method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"; body?: Record<string, unknown>; accessToken?: string }
@@ -253,21 +262,29 @@ async function requestAuth(
   if (init.body) headers["Content-Type"] = "application/json";
   if (init.accessToken) headers.Authorization = `Bearer ${init.accessToken}`;
 
-  let res: Response;
-  try {
-    res = await fetch(`${base}${path}`, {
-      method: init.method,
-      headers,
-      body: init.body ? JSON.stringify(init.body) : undefined
-    });
-  } catch (err: unknown) {
-    const detail =
-      (err && typeof err === "object" && "message" in err && String((err as { message?: unknown }).message)) ||
-      String(err || "Unknown network error");
-    throw new Error(
-      `Could not reach Fishbattery API (${base}${path}). ` +
-        `Check API uptime and CORS allowlist for https://tauri.localhost. Details: ${detail}`
-    );
+  const send = async (): Promise<Response> => {
+    try {
+      return await fetch(`${base}${path}`, {
+        method: init.method,
+        headers,
+        body: init.body ? JSON.stringify(init.body) : undefined
+      });
+    } catch (err: unknown) {
+      const detail =
+        (err && typeof err === "object" && "message" in err && String((err as { message?: unknown }).message)) ||
+        String(err || "Unknown network error");
+      throw new Error(
+        `Could not reach Fishbattery API (${base}${path}). ` +
+          `Check API uptime and CORS allowlist for https://tauri.localhost. Details: ${detail}`
+      );
+    }
+  };
+
+  let res = await send();
+  // Rate limited: wait as long as the server asks (a few seconds at most) and try once more.
+  if (res.status === 429) {
+    await sleep(retryAfterMs(res.headers.get("Retry-After")));
+    res = await send();
   }
 
   let payload: unknown = null;
@@ -280,7 +297,9 @@ async function requestAuth(
   if (!res.ok) {
     const msg =
       (payload && typeof payload === "object" && "message" in payload && String((payload as any).message)) ||
-      `Account API returned ${res.status}`;
+      (res.status === 429
+        ? "The Fishbattery server is busy right now. Try again in a minute."
+        : `Account API returned ${res.status}`);
     const err: any = new Error(msg);
     err.statusCode = Number(res.status || 0);
     throw err;

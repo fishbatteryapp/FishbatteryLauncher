@@ -1010,7 +1010,9 @@ fn bridge_supported_mc_version(mc_version: &str) -> bool {
         .next()
         .and_then(|x| x.parse::<u32>().ok())
         .unwrap_or(0);
-    // Bridge release channel currently targets modern Fabric builds 1.20+ through 1.21.x.
+    // Versions where a missing bridge jar fails the launch: modern Fabric builds 1.20 through
+    // 1.21.x. The bridge is also installed on 26.x when a jar exists, but its absence there
+    // only skips launcher capes (new 26.x versions can come out before a bridge build).
     major == 1 && (20..=21).contains(&minor)
 }
 
