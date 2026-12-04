@@ -1880,6 +1880,55 @@ fn account_minecraft_token(account: &StoredAccount) -> AppResult<String> {
     Ok(token)
 }
 
+/// Seconds until a Minecraft access token (a JWT) expires, when its expiry can be read.
+fn minecraft_token_expires_in(token: &str) -> Option<i64> {
+    let payload = token.split('.').nth(1)?;
+    let bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD
+        .decode(payload.trim_end_matches('='))
+        .ok()?;
+    let claims: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
+    let exp = claims.get("exp")?.as_i64()?;
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs() as i64;
+    Some(exp - now)
+}
+
+/// Refresh when the saved Minecraft token has less than this many seconds left.
+const MINECRAFT_TOKEN_REFRESH_MARGIN_SECS: i64 = 300;
+
+fn minecraft_token_needs_refresh(account: &StoredAccount) -> bool {
+    match account_minecraft_token(account) {
+        Ok(token) => minecraft_token_expires_in(&token)
+            .map(|left| left < MINECRAFT_TOKEN_REFRESH_MARGIN_SECS)
+            .unwrap_or(false),
+        Err(_) => true,
+    }
+}
+
+/// One session refresh at a time, so screens that load together don't refresh twice.
+fn session_refresh_lock() -> &'static tokio::sync::Mutex<()> {
+    static LOCK: std::sync::OnceLock<tokio::sync::Mutex<()>> = std::sync::OnceLock::new();
+    LOCK.get_or_init(|| tokio::sync::Mutex::new(()))
+}
+
+/// The account with a Minecraft token that works: Minecraft tokens last about a day, so the
+/// skin and cape screens refresh an expired one through Microsoft (like a launch does) instead
+/// of asking the player to re-add the account.
+async fn account_with_fresh_token(app: &tauri::AppHandle, account_id: &str) -> AppResult<StoredAccount> {
+    let account = get_account_by_id(app, account_id)?;
+    if !minecraft_token_needs_refresh(&account) {
+        return Ok(account);
+    }
+    let _guard = session_refresh_lock().lock().await;
+    // Another screen may have refreshed it while this one waited.
+    let account = get_account_by_id(app, account_id)?;
+    if !minecraft_token_needs_refresh(&account) {
+        return Ok(account);
+    }
+    refresh_account_session(app, account_id).await.map_err(|err| {
+        format!("Minecraft session expired and could not be refreshed ({err}). Re-add this account in the launcher.")
+    })
+}
+
 fn minecraft_session_error_for_action(action: &str) -> String {
     format!(
     "Minecraft session expired while trying to {action}. Re-add this account in the launcher and try again."
@@ -2083,9 +2132,20 @@ pub async fn capes_list_official(
     if normalized.is_empty() {
         return Err("capes_list_official: accountId missing".to_string());
     }
-    let account = get_account_by_id(&app, &normalized)?;
+    let mut account = account_with_fresh_token(&app, &normalized).await?;
     let client = reqwest::Client::new();
-    let profile = fetch_minecraft_profile(&client, &account).await?;
+    let profile = match fetch_minecraft_profile(&client, &account).await {
+        Ok(profile) => profile,
+        // A token whose expiry can't be read was still rejected: refresh once and retry.
+        Err(err) if err.contains("session expired") => {
+            let _guard = session_refresh_lock().lock().await;
+            account = refresh_account_session(&app, &normalized).await.map_err(|refresh_err| {
+                format!("Minecraft session expired and could not be refreshed ({refresh_err}). Re-add this account in the launcher.")
+            })?;
+            fetch_minecraft_profile(&client, &account).await?
+        }
+        Err(err) => return Err(err),
+    };
     Ok(profile_to_cape_state(&client, &account, &profile).await)
 }
 
@@ -2099,7 +2159,7 @@ pub async fn capes_set_official_active(
     if normalized.is_empty() {
         return Err("capes_set_official_active: accountId missing".to_string());
     }
-    let account = get_account_by_id(&app, &normalized)?;
+    let account = account_with_fresh_token(&app, &normalized).await?;
     let token = account_minecraft_token(&account)?;
     let client = reqwest::Client::new();
     let endpoint = "https://api.minecraftservices.com/minecraft/profile/capes/active";
@@ -2173,7 +2233,7 @@ pub async fn skins_set_official_active(
     if skin.is_empty() {
         return Err("skins_set_official_active: skinId missing".to_string());
     }
-    let account = get_account_by_id(&app, &normalized)?;
+    let account = account_with_fresh_token(&app, &normalized).await?;
     let token = account_minecraft_token(&account)?;
     let client = reqwest::Client::new();
     let endpoint = "https://api.minecraftservices.com/minecraft/profile/skins/active";
@@ -2242,7 +2302,7 @@ pub async fn skins_upload_official(
         return Err("Skin image is too large.".to_string());
     }
 
-    let account = get_account_by_id(&app, &normalized)?;
+    let account = account_with_fresh_token(&app, &normalized).await?;
     let token = account_minecraft_token(&account)?;
     let client = reqwest::Client::new();
     let chosen_variant = match variant
@@ -2502,6 +2562,22 @@ pub async fn link_minecraft_profile_for_shared_capes(
 #[cfg(test)]
 mod shared_cape_tests {
     use super::*;
+
+    fn jwt_with_exp(exp: i64) -> String {
+        let payload = base64::engine::general_purpose::URL_SAFE_NO_PAD
+            .encode(serde_json::json!({ "exp": exp, "sub": "x" }).to_string());
+        format!("eyJhbGciOiJIUzI1NiJ9.{payload}.sig")
+    }
+
+    #[test]
+    fn minecraft_token_expiry_is_read_from_the_jwt() {
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs() as i64;
+        let left = minecraft_token_expires_in(&jwt_with_exp(now + 3600)).unwrap();
+        assert!((3590..=3600).contains(&left));
+        assert!(minecraft_token_expires_in(&jwt_with_exp(now - 10)).unwrap() < 0);
+        assert_eq!(minecraft_token_expires_in("not-a-jwt"), None);
+        assert_eq!(minecraft_token_expires_in("a.%%%.c"), None);
+    }
 
     #[test]
     fn minecraft_uuids_are_normalised() {
