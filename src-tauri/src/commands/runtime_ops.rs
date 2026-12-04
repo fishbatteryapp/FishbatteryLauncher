@@ -2447,11 +2447,14 @@ pub fn instances_export(app: tauri::AppHandle, id: String) -> AppResult<Value> {
 }
 
 #[command]
-pub async fn instances_import(app: tauri::AppHandle) -> AppResult<Value> {
-    let picked = FileDialog::new()
-        .set_title("Import Instance")
-        .add_filter("Archives", &["zip", "mrpack"])
-        .pick_file();
+pub async fn instances_import(app: tauri::AppHandle, path: Option<String>) -> AppResult<Value> {
+    let picked = match path {
+        Some(path) => Some(checked_archive_path(&path)?),
+        None => FileDialog::new()
+            .set_title("Import Instance")
+            .add_filter("Archives", &["zip", "mrpack"])
+            .pick_file(),
+    };
     let Some(zip_path) = picked else {
         return Ok(json!({ "ok": false, "canceled": true }));
     };
@@ -3196,6 +3199,30 @@ pub async fn instances_import_into(app: tauri::AppHandle, instance_id: String) -
       "importKind": "instance",
       "detectedFormat": Value::Null
     }))
+}
+
+// Lets the UI pick the archive while the create dialog is still open, then import it in the
+// background (instances_import / pack_archive_import take the path).
+#[command]
+pub fn instances_pick_archive() -> AppResult<Option<String>> {
+    let picked = FileDialog::new()
+        .set_title("Import modpack or instance")
+        .add_filter("Archives", &["zip", "mrpack"])
+        .pick_file();
+    Ok(picked.map(|p| p.to_string_lossy().to_string()))
+}
+
+fn checked_archive_path(path: &str) -> AppResult<PathBuf> {
+    let path = PathBuf::from(path);
+    let ext_ok = path
+        .extension()
+        .and_then(|v| v.to_str())
+        .map(|v| v.eq_ignore_ascii_case("zip") || v.eq_ignore_ascii_case("mrpack"))
+        .unwrap_or(false);
+    if !ext_ok || !path.is_file() {
+        return Err("Pick a .zip or .mrpack file to import.".to_string());
+    }
+    Ok(path)
 }
 
 #[command]
@@ -10184,10 +10211,18 @@ pub async fn pack_archive_apply_to_instance(
 
 #[command]
 pub async fn pack_archive_import(app: tauri::AppHandle, payload: Value) -> AppResult<Value> {
-    let picked = FileDialog::new()
-        .set_title("Import Pack Archive")
-        .add_filter("Pack archives", &["zip", "mrpack"])
-        .pick_file();
+    let given = payload
+        .get("path")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|v| !v.is_empty());
+    let picked = match given {
+        Some(path) => Some(checked_archive_path(path)?),
+        None => FileDialog::new()
+            .set_title("Import Pack Archive")
+            .add_filter("Pack archives", &["zip", "mrpack"])
+            .pick_file(),
+    };
     let Some(zip_path) = picked else {
         return Ok(json!({ "ok": false, "canceled": true }));
     };

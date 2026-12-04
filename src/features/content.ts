@@ -6,7 +6,7 @@ import { appendLog } from "./logs";
 import { applyInstancePreset, fallbackPackIconDataUrl, refreshEditedInstanceWorkspace, renderInstances } from "./instances";
 import { backend } from "@/compat";
 import { formatBytes, withTimeout } from "../util/format";
-import { guarded, setStatus, withGlobalActionProgress } from "./core";
+import { guarded, releaseGuard, setStatus, withGlobalActionProgress } from "./core";
 import { instanceModrinthResultsLabel, instanceModrinthSearchInput, instanceModrinthSearchResults, modalCompatGuidance, modalInstalledHint, modalInstalledModsSearch, modalLocalModsList, resourcepacksList, shaderpacksList } from "../ui/elements";
 import { showLauncherConfirm } from "../ui/controls";
 import { state } from "../state";
@@ -16,6 +16,8 @@ export async function runTrackedInstall<T>(
   title: string,
   work: (update: (stage: string) => void) => Promise<T>
 ): Promise<T> {
+  // Installs run in the background: progress shows in the banner and other actions stay available.
+  releaseGuard();
   return withGlobalActionProgress(title, "Starting...", async (showProgress) => {
     const startedAt = Date.now();
     let lastHeartbeatBucket = -1;

@@ -130,6 +130,7 @@ fn main() {
       commands::runtime_ops::world_sync_download_and_extract,
       commands::runtime_ops::instances_export,
       commands::runtime_ops::instances_import,
+      commands::runtime_ops::instances_pick_archive,
       commands::runtime_ops::external_profiles_list,
       commands::runtime_ops::external_profile_import,
       commands::runtime_ops::instances_import_into,

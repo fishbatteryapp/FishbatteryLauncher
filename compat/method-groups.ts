@@ -86,6 +86,7 @@ export const SYSTEM_METHODS = new Set([
   "instanceWorldsList",
   "instancesExport",
   "instancesImport",
+  "instancesPickArchive",
   "externalProfilesList",
   "externalProfileImport",
   "modrinthModsSearch",

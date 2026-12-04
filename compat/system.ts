@@ -125,7 +125,8 @@ const phase4Commands: Record<string, (...args: unknown[]) => Promise<unknown>> =
   instancesOpenFolder: (id: string) => invoke("instances_open_folder", { id }),
   instanceWorldsList: (instanceId: string) => invoke("instance_worlds_list", { instanceId }),
   instancesExport: (id: string) => invoke("instances_export", { id }),
-  instancesImport: () => invoke("instances_import"),
+  instancesImport: (path?: unknown) => invoke("instances_import", { path: typeof path === "string" ? path : null }),
+  instancesPickArchive: () => invoke("instances_pick_archive"),
   externalProfilesList: (source: "modrinth" | "curseforge" | "prism") => invoke("external_profiles_list", { source }),
   externalProfileImport: (
     source: "modrinth" | "curseforge" | "prism",

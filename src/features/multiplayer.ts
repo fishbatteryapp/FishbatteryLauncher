@@ -5,7 +5,8 @@ import { appendLog } from "./logs";
 import { applyActionButtonIcons, guarded, setStatus } from "./core";
 import { backend } from "@/compat";
 import { btnImportLocalCurseForgeProfile, btnImportLocalModrinthProfile, btnImportLocalPrismProfile, instanceAccount, localCurseForgeProfilesHelp, localCurseForgeProfilesSelect, localModrinthProfilesHelp, localModrinthProfilesSelect, localPrismProfilesHelp, localPrismProfilesSelect, newMem, newName, playitPanelRoot, serverAddressInput, serverList, serverNameInput, viewPlayit } from "../ui/elements";
-import { buildInstanceOriginPatch, closeModal, ensureFabricApiForFabricInstance, getLaunchContextInstance, getLaunchContextInstanceId, getPreferredInstanceContext, getSelectedIconTransformPayload, renderInstances, withModalProgress } from "./instances";
+import { buildInstanceOriginPatch, captureCreateForm, closeModal, ensureFabricApiForFabricInstance, getLaunchContextInstance, getLaunchContextInstanceId, getPreferredInstanceContext, renderInstances } from "./instances";
+import { runTrackedInstall } from "./content";
 import { clearPanel, makeH3, makeInput, makeRow, makeSelect, makeToggle, showLauncherAlert } from "../ui/controls";
 import { setActionButtonIconKey } from "../ui/icons";
 import { state } from "../state";
@@ -953,50 +954,44 @@ export async function importSelectedExternalProfile(source: ExternalProfileSourc
     alert(`Select a ${ui.label} profile first.`);
     return;
   }
-  await withModalProgress(
-    `Importing ${ui.label} profile`,
-    "Copying profile files...",
-    async (update) => {
-      const res = await backend.externalProfileImport(source, profileId, {
-        name: newName.value?.trim() || undefined,
-        accountId: instanceAccount.value || null,
-        memoryMb: Number(newMem.value || 4096)
-      });
-      if (!res?.ok) return;
-      trackEvent("instance_create", {
-        loader: String(res.instance?.loader || ""),
-        mc_version: String(res.instance?.mcVersion || ""),
-        source
-      });
-      if (res.instance?.id && res.instance?.mcVersion && res.instance?.loader) {
-        update?.("Preparing loader/runtime...");
-        await ensureFabricApiForFabricInstance(res.instance.id, res.instance.mcVersion, res.instance.loader as LoaderKind);
-      }
-      if (res.instance?.id) {
-        await backend.instancesUpdate(
-          res.instance.id,
-          buildInstanceOriginPatch("imported", source, ui.originLabel)
-        );
-      }
-      if (uiState.selectedCreateIconPath && res.instance?.id) {
-        update?.("Applying icon...");
-        try {
-          await backend.instancesSetIconFromFile(
-            res.instance.id,
-            uiState.selectedCreateIconPath,
-            getSelectedIconTransformPayload()
-          );
-        } catch (err: any) {
-          appendLog(`[icon] Failed applying selected icon: ${String(err?.message ?? err)}`);
-        }
-      }
-      update?.("Refreshing library...");
-      state.instances = await backend.instancesList();
-      await renderInstances();
-      appendLog(
-        `[external-import] Imported ${source} profile "${res.profile?.name ?? profileId}" as "${res.instance?.name ?? "instance"}".`
-      );
-      closeModal();
+  // Copying a profile can take a while: close the dialog and let it run in the background.
+  const form = captureCreateForm();
+  closeModal();
+  const res = await runTrackedInstall(`Importing ${ui.label} profile`, async (update) => {
+    update("Copying profile files");
+    const res = await backend.externalProfileImport(source, profileId, {
+      name: form.name,
+      accountId: form.accountId,
+      memoryMb: form.memoryMb || 4096
+    });
+    if (!res?.ok) return res;
+    trackEvent("instance_create", {
+      loader: String(res.instance?.loader || ""),
+      mc_version: String(res.instance?.mcVersion || ""),
+      source
+    });
+    if (res.instance?.id && res.instance?.mcVersion && res.instance?.loader) {
+      update("Preparing loader/runtime");
+      await ensureFabricApiForFabricInstance(res.instance.id, res.instance.mcVersion, res.instance.loader as LoaderKind);
     }
+    if (res.instance?.id) {
+      await backend.instancesUpdate(res.instance.id, buildInstanceOriginPatch("imported", source, ui.originLabel));
+    }
+    if (form.iconPath && res.instance?.id) {
+      update("Applying icon");
+      try {
+        await backend.instancesSetIconFromFile(res.instance.id, form.iconPath, form.iconTransform);
+      } catch (err: any) {
+        appendLog(`[icon] Failed applying selected icon: ${String(err?.message ?? err)}`);
+      }
+    }
+    update("Refreshing library");
+    return res;
+  });
+  if (!res?.ok) return;
+  state.instances = await backend.instancesList();
+  await renderInstances();
+  appendLog(
+    `[external-import] Imported ${source} profile "${res.profile?.name ?? profileId}" as "${res.instance?.name ?? "instance"}".`
   );
 }
