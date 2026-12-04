@@ -307,42 +307,17 @@ export async function openLauncherAuthDialog(mode: "login" | "register"): Promis
     registerModeBtn.textContent = "Create account";
     modeRow.append(loginModeBtn, registerModeBtn);
 
-    const providerTitle = document.createElement("h4");
-    providerTitle.textContent = "Continue with";
-    providerTitle.style.margin = "0 0 8px";
-    providerTitle.style.fontSize = "22px";
-
+    // Google is the only sign-in provider; everything else is email and password.
     const providerGrid = document.createElement("div");
     providerGrid.style.display = "grid";
-    providerGrid.style.gridTemplateColumns = "repeat(2, minmax(0, 1fr))";
-    providerGrid.style.gap = "8px";
     providerGrid.style.marginBottom = "10px";
 
-    const makeProviderBtn = (label: string, enabled = false) => {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "btn";
-      btn.textContent = label;
-      btn.style.width = "100%";
-      if (String(label || "").trim().toLowerCase() === "discord") {
-        setButtonAssetIcon(btn, ICON_ASSETS.discord);
-      }
-      if (!enabled) {
-        btn.disabled = true;
-        btn.style.opacity = "0.6";
-        btn.style.cursor = "not-allowed";
-      }
-      return btn;
-    };
-
-    providerGrid.append(
-      makeProviderBtn("Discord"),
-      makeProviderBtn("GitHub"),
-      makeProviderBtn("Microsoft"),
-      makeProviderBtn("Google", true),
-      makeProviderBtn("Steam"),
-      makeProviderBtn("GitLab")
-    );
+    const googleBtn = document.createElement("button");
+    googleBtn.type = "button";
+    googleBtn.className = "btn";
+    googleBtn.textContent = "Continue with Google";
+    googleBtn.style.width = "100%";
+    providerGrid.append(googleBtn);
 
     const passwordSubtitle = document.createElement("h4");
     passwordSubtitle.style.margin = "0 0 8px";
@@ -362,7 +337,6 @@ export async function openLauncherAuthDialog(mode: "login" | "register"): Promis
     panel.appendChild(kicker);
     panel.appendChild(title);
     panel.appendChild(modeRow);
-    panel.appendChild(providerTitle);
     panel.appendChild(providerGrid);
     panel.appendChild(passwordSubtitle);
     panel.appendChild(emailField.wrap);
@@ -421,7 +395,7 @@ export async function openLauncherAuthDialog(mode: "login" | "register"): Promis
       currentMode = nextMode;
       const isRegister = currentMode === "register";
       title.textContent = isRegister ? "Create account" : "Sign in";
-      passwordSubtitle.textContent = isRegister ? "Or create an account yourself" : "Or use a password";
+      passwordSubtitle.textContent = isRegister ? "Or sign up with email" : "Or sign in with email";
       submitBtn.textContent = isRegister ? "Create account" : "Sign in";
       loginModeBtn.className = isRegister ? "btn" : "btn ok";
       registerModeBtn.className = isRegister ? "btn ok" : "btn";
@@ -437,10 +411,7 @@ export async function openLauncherAuthDialog(mode: "login" | "register"): Promis
     loginModeBtn.onclick = () => setMode("login");
     registerModeBtn.onclick = () => setMode("register");
 
-    const googleBtn = Array.from(providerGrid.querySelectorAll("button")).find((b) => b.textContent === "Google");
-    if (googleBtn) {
-      googleBtn.onclick = () => finish({ action: "google" });
-    }
+    googleBtn.onclick = () => finish({ action: "google" });
 
     cancelBtn.onclick = () => finish(null);
     const submitAuth = () => {
