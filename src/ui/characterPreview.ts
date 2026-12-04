@@ -1,7 +1,7 @@
 // Skin and cape previews: 2D images and the 3D character viewer.
 import { convertFileSrc } from "@tauri-apps/api/core";
 
-export const characterPreviewHandles = new WeakMap<HTMLElement, { viewer: any; controls: any }>();
+export const characterPreviewHandles = new WeakMap<HTMLElement, { viewer: any; controls: any; resize?: ResizeObserver }>();
 
 export const capePreviewCache = new Map<string, string | null>();
 
@@ -232,6 +232,7 @@ export function disposeCharacterPreview(hostEl: HTMLElement | null) {
   if (!hostEl) return;
   const handle = characterPreviewHandles.get(hostEl);
   if (!handle) return;
+  handle.resize?.disconnect();
   try {
     handle.controls?.dispose?.();
   } catch {}

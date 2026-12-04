@@ -1164,7 +1164,20 @@ export async function renderInteractiveCharacterPreview(
       if (viewer.playerObject?.skin) viewer.playerObject.skin.visible = false;
     }
     configureCharacterViewer(viewer, mode);
-    characterPreviewHandles.set(hostEl, { viewer, controls: viewer.controls });
+    // Grid tiles are about square, so step back to leave room above the head and below the feet.
+    if (mode === "skin" && hostEl.classList.contains("capeTilePreviewHost")) {
+      viewer.camera.position.set(0, 0, 64);
+      viewer.controls.update();
+    }
+    // The host is often measured before it is on screen (0x0, so the fallback size above).
+    // Follow its real size so the model is framed correctly instead of cropped.
+    const resize = new ResizeObserver(() => {
+      const w = Math.round(hostEl.clientWidth);
+      const h = Math.round(hostEl.clientHeight);
+      if (w > 0 && h > 0 && (w !== viewer.width || h !== viewer.height)) viewer.setSize(w, h);
+    });
+    resize.observe(hostEl);
+    characterPreviewHandles.set(hostEl, { viewer, controls: viewer.controls, resize });
   } catch (err) {
     console.error("Character preview failed", err);
     disposeCharacterPreview(hostEl);
