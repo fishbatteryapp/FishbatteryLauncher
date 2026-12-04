@@ -2563,23 +2563,14 @@ export function setCreateSource(next: "custom" | "import" | "modrinth" | "cursef
 }
 
 // Fallback pack icon data url.
-export function fallbackPackIconDataUrl(label: string, theme: "blue" | "green" = "blue") {
-  const text = String(label || "?")
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((x) => x[0]?.toUpperCase() || "")
-    .join("") || "?";
-  const colors =
-    theme === "green"
-      ? { a: "#0e3f2d", b: "#1d7d58", c: "#86efac" }
-      : { a: "#102a43", b: "#1f4f7a", c: "#bfdbfe" };
+export function fallbackPackIconDataUrl(_label: string, _theme: "blue" | "green" = "blue") {
+  // Neutral tile with a block outline, used when an instance has no icon of its own.
   const svg =
     `<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96">` +
-    `<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">` +
-    `<stop offset="0%" stop-color="${colors.a}"/><stop offset="100%" stop-color="${colors.b}"/></linearGradient></defs>` +
-    `<rect width="96" height="96" rx="18" fill="url(#g)"/>` +
-    `<text x="50%" y="56%" dominant-baseline="middle" text-anchor="middle" font-family="Segoe UI, Arial" font-size="32" font-weight="700" fill="${colors.c}">${text}</text>` +
+    `<rect width="96" height="96" fill="#142330"/>` +
+    `<rect x=".5" y=".5" width="95" height="95" fill="none" stroke="rgba(234,244,248,.14)"/>` +
+    `<g transform="translate(28 26)" fill="none" stroke="#a6b8c3" stroke-width="3" stroke-linejoin="round">` +
+    `<path d="M20 2 38 11 20 20 2 11z"/><path d="M2 11v22l18 9V20M38 11v22l-18 9"/></g>` +
     `</svg>`;
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
 }

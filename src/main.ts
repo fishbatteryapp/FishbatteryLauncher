@@ -8,6 +8,7 @@
 // - To trace behavior, start from element refs at top, then follow `.onclick` handlers and render/update functions.
 
 import "./index.css";
+import "./redesign.css";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { backend } from "@/compat";
 import { getLauncherAccountApiBase } from "@/api/launcherAccount";
@@ -1870,5 +1871,17 @@ if (window.matchMedia) {
     media.addEventListener("change", rerenderThemeFromSystem);
   } else if (typeof media.addListener === "function") {
     media.addListener(rerenderThemeFromSystem);
+  }
+}
+
+// Sidebar brand line: the release channel and version, e.g. "Beta 0.8".
+declare const __APP_VERSION__: string;
+{
+  const brandVersion = document.getElementById("brandVersion");
+  const version = typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "";
+  const [, major = "", minor = "", pre = ""] = version.match(/^(\d+)\.(\d+)\.\d+(?:-([a-z]+))?/i) || [];
+  if (brandVersion && major) {
+    const channel = pre ? pre.charAt(0).toUpperCase() + pre.slice(1).toLowerCase() : "Version";
+    brandVersion.textContent = `${channel} ${major}.${minor}`;
   }
 }

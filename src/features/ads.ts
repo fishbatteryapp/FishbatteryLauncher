@@ -222,10 +222,11 @@ export async function renderSponsoredBannerState(advance = false) {
   sidebarSponsoredUpgrade.style.display = "";
 
   if (!uiState.sponsoredBanners.length) {
-    sidebarSponsoredBy.textContent = "Sponsor";
+    sidebarSponsoredBy.textContent = "";
     sidebarSponsoredTitle.textContent = "No sponsored content right now";
     sidebarSponsoredBody.textContent = "Ads help us maintain the launcher. Check back soon.";
-    sidebarSponsoredMediaText.textContent = "Sponsor";
+    sidebarSponsoredNote.style.display = "none";
+    sidebarSponsoredMediaText.textContent = "Your ad here";
     sidebarSponsoredMedia.classList.remove("hasEmbed");
     sidebarSponsoredMedia.classList.remove("hasImage");
     sidebarSponsoredMedia.style.background = "";
