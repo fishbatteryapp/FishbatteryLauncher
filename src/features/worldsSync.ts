@@ -111,12 +111,14 @@ export async function runCloudSync(manual: boolean, forcedPolicy?: "prefer-local
   if (!s.cloudSyncEnabled) return;
   if (!state.launcherAccount?.activeAccountId) return;
 
-  // "ask" delegates user decision only during manual sync; automated sync uses configured policy.
+  // Sync merges instances from both sides; the policy decides which copy wins when an
+  // instance or the settings changed on both.
   const policy = forcedPolicy || s.cloudSyncConflictPolicy || "ask";
   const result = await backend.cloudSyncSyncNow({
     settings: getSettings() as unknown as Record<string, unknown>,
     policy,
-    resolveConflict: !!forcedPolicy
+    resolveConflict: !!forcedPolicy,
+    accountId: String(state.launcherAccount.activeAccountId)
   });
 
   uiState.cloudSyncState = {
@@ -152,15 +154,6 @@ export async function runCloudSync(manual: boolean, forcedPolicy?: "prefer-local
         await renderAccounts();
       } catch {}
     }
-  }
-
-  if (result.status === "conflict" && manual && policy === "ask") {
-    // Interactive conflict resolution for user-triggered sync runs.
-    const useCloud = await showLauncherConfirm(
-      "Cloud sync conflict detected.\n\nOK = use cloud state\nCancel = keep local state\n\nYou can change this behavior in:\nSettings > Install > Conflict policy"
-    );
-    await runCloudSync(true, useCloud ? "prefer-cloud" : "prefer-local");
-    return;
   }
 
   if (manual) {

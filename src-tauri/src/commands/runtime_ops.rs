@@ -322,6 +322,15 @@ fn syncable_instance_entries(db: &Value) -> Vec<Value> {
         .collect::<Vec<_>>()
 }
 
+// Remembers that a synced instance was deleted here, so cloud sync removes it on other
+// devices instead of bringing it back.
+fn record_instance_tombstone(db: &mut Value, id: &str, at: u64) {
+    if !db.get("deletedInstances").map(|v| v.is_object()).unwrap_or(false) {
+        db["deletedInstances"] = json!({});
+    }
+    db["deletedInstances"][id] = json!(at);
+}
+
 #[command]
 pub fn instances_sync_export(app: tauri::AppHandle) -> AppResult<Value> {
     let db = read_db(&app)?;
@@ -365,6 +374,7 @@ pub fn instances_sync_export(app: tauri::AppHandle) -> AppResult<Value> {
       "instances": sync_instances,
       "modsStateByInstance": mods_state,
       "packsStateByInstance": packs_state,
+      "deletedInstances": db.get("deletedInstances").cloned().unwrap_or_else(|| json!({})),
       "updatedAt": db.get("updatedAt").cloned().unwrap_or_else(|| json!(now_ms()))
     }))
 }
@@ -442,6 +452,9 @@ pub fn instances_sync_import(app: tauri::AppHandle, payload: Value) -> AppResult
         .or_else(|| local_active.filter(|id| combined_ids.contains(id)))
         .or_else(|| combined_ids.iter().next().cloned());
     current["activeInstanceId"] = next_active.map(Value::String).unwrap_or(Value::Null);
+    if let Some(tombstones) = payload.get("deletedInstances").filter(|v| v.is_object()) {
+        current["deletedInstances"] = tombstones.clone();
+    }
     current["updatedAt"] = json!(payload
         .get("updatedAt")
         .and_then(|v| v.as_u64())
@@ -1907,6 +1920,8 @@ pub fn instances_update(app: tauri::AppHandle, id: String, patch: Value) -> AppR
             .and_then(|v| v.as_bool())
             .unwrap_or(true));
     }
+    // Cloud sync keeps the newer copy of an instance edited on two devices.
+    merged["updatedAt"] = json!(now_ms());
     items[idx] = merged.clone();
     db["updatedAt"] = json!(now_ms());
     write_db(&app, &db)?;
@@ -1918,14 +1933,20 @@ pub fn instances_remove(app: tauri::AppHandle, id: String) -> AppResult<Value> {
     let safe_id = validate_id(&id)?;
     let mut db = read_db(&app)?;
     let mut next_instances = vec![];
+    let mut was_synced = false;
     if let Some(items) = db.get("instances").and_then(|v| v.as_array()) {
         for it in items {
             if it.get("id").and_then(|v| v.as_str()) != Some(safe_id.as_str()) {
                 next_instances.push(it.clone());
+            } else {
+                was_synced = it.get("syncEnabled").and_then(|v| v.as_bool()).unwrap_or(true);
             }
         }
     }
     db["instances"] = Value::Array(next_instances);
+    if was_synced {
+        record_instance_tombstone(&mut db, &safe_id, now_ms());
+    }
     if db.get("activeInstanceId").and_then(|v| v.as_str()) == Some(safe_id.as_str()) {
         let next_active = db
             .get("instances")
@@ -11066,5 +11087,22 @@ mod modrinth_app_db_tests {
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].game_version.as_deref(), Some("1.21.1"));
         assert_eq!(rows[0].loader_version, None);
+    }
+}
+
+#[cfg(test)]
+mod instance_tombstone_tests {
+    use super::*;
+
+    #[test]
+    fn records_and_overwrites_deletion_times() {
+        let mut db = json!({ "instances": [] });
+        record_instance_tombstone(&mut db, "a1", 100);
+        record_instance_tombstone(&mut db, "b1", 200);
+        record_instance_tombstone(&mut db, "a1", 300);
+        assert_eq!(db["deletedInstances"], json!({ "a1": 300, "b1": 200 }));
+        // normalize_db keeps the record.
+        let db = normalize_db(db);
+        assert_eq!(db["deletedInstances"]["b1"], json!(200));
     }
 }

@@ -309,6 +309,7 @@ declare global {
         settings: Record<string, unknown>;
         policy?: "ask" | "newer-wins" | "prefer-local" | "prefer-cloud";
         resolveConflict?: boolean;
+        accountId?: string | null;
       }) => Promise<{
         ok: boolean;
         status: "up-to-date" | "pushed" | "pulled" | "conflict" | "error" | "skipped";

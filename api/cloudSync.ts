@@ -9,6 +9,8 @@ type CloudSyncSnapshot = {
   instances: unknown[];
   modsStateByInstance: Record<string, unknown>;
   packsStateByInstance: Record<string, unknown>;
+  // Instance id -> when it was deleted, so a deletion on one device isn't undone by another.
+  deletedInstances: Record<string, number>;
   rawUpdatedAt?: number;
   settingsUpdatedAt: number;
   instancesUpdatedAt: number;
@@ -27,22 +29,15 @@ type CloudSyncState = {
   lastError: string | null;
   lastRemoteRevision: number | null;
   lastSnapshotHash: string | null;
-};
-
-type ComparableCloudSyncSnapshot = {
-  settings: Record<string, unknown>;
-  activeInstanceId: string | null;
-  instances: unknown[];
-  modsStateByInstance: Record<string, unknown>;
-  packsStateByInstance: Record<string, unknown>;
-  settingsUpdatedAt: number;
-  instancesUpdatedAt: number;
+  // Fishbattery account the baseline above belongs to.
+  accountId?: string | null;
 };
 
 type SyncNowInput = {
   settings: Record<string, unknown>;
   policy?: SyncConflictPolicy;
   resolveConflict?: boolean;
+  accountId?: string | null;
 };
 
 export type SyncNowResult = {
@@ -117,7 +112,8 @@ function readLocalSyncState(): CloudSyncState {
           : "idle",
       lastError: state.lastError ? String(state.lastError) : null,
       lastRemoteRevision: Number.isFinite(Number(state.lastRemoteRevision)) ? Number(state.lastRemoteRevision) : null,
-      lastSnapshotHash: state.lastSnapshotHash ? String(state.lastSnapshotHash) : null
+      lastSnapshotHash: state.lastSnapshotHash ? String(state.lastSnapshotHash) : null,
+      accountId: state.accountId ? String(state.accountId) : null
     };
   } catch {
     return { ...DEFAULT_STATE };
@@ -141,7 +137,6 @@ function sanitizeSettings(settings: Record<string, unknown>): Record<string, unk
     "updateChannel",
     "showSnapshots",
     "autoUpdateMods",
-    "defaultMemoryMb",
     "jvmArgs",
     "settingsUpdatedAt",
     "cloudSyncEnabled",
@@ -170,21 +165,6 @@ function sanitizeSettings(settings: Record<string, unknown>): Record<string, unk
   return out;
 }
 
-function collectLocalSnapshot(settings: Record<string, unknown>): CloudSyncSnapshot {
-  const settingsPatch = sanitizeSettings(settings || {});
-  const settingsUpdatedAt = numberOr(settingsPatch.settingsUpdatedAt, Date.now());
-  return {
-    settings: settingsPatch,
-    activeInstanceId: null,
-    instances: [],
-    modsStateByInstance: {},
-    packsStateByInstance: {},
-    settingsUpdatedAt,
-    instancesUpdatedAt: 0,
-    capturedAt: Date.now()
-  };
-}
-
 async function collectFullLocalSnapshot(settings: Record<string, unknown>): Promise<CloudSyncSnapshot> {
   const settingsPatch = sanitizeSettings(settings || {});
   const settingsUpdatedAt = numberOr(settingsPatch.settingsUpdatedAt, Date.now());
@@ -207,6 +187,7 @@ async function collectFullLocalSnapshot(settings: Record<string, unknown>): Prom
       ? (instancesPayload.packsStateByInstance as Record<string, unknown>)
       : {};
   const rawUpdatedAt = numberOr(instancesPayload?.updatedAt, 0);
+  const deletedInstances = readTombstones(instancesPayload?.deletedInstances);
 
   const inferredInstancesUpdatedAt = Math.max(
     rawUpdatedAt,
@@ -225,6 +206,7 @@ async function collectFullLocalSnapshot(settings: Record<string, unknown>): Prom
     instances,
     modsStateByInstance,
     packsStateByInstance,
+    deletedInstances,
     rawUpdatedAt,
     settingsUpdatedAt,
     instancesUpdatedAt: inferredInstancesUpdatedAt,
@@ -232,21 +214,38 @@ async function collectFullLocalSnapshot(settings: Record<string, unknown>): Prom
   };
 }
 
-function hashSnapshot(snapshot: CloudSyncSnapshot): string {
-  const str = JSON.stringify(toComparableSnapshot(snapshot));
-  let hash = 2166136261;
-  for (let i = 0; i < str.length; i += 1) {
-    hash ^= str.charCodeAt(i);
-    hash += (hash << 1) + (hash << 4) + (hash << 7) + (hash << 8) + (hash << 24);
+// Deletions older than this are forgotten; a device offline for longer may bring an instance back.
+const TOMBSTONE_TTL_MS = 180 * 24 * 60 * 60 * 1000;
+
+function readTombstones(value: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (!value || typeof value !== "object") return out;
+  for (const [id, at] of Object.entries(value as Record<string, unknown>)) {
+    const ts = Number(at);
+    if (id && Number.isFinite(ts) && ts > 0) out[id] = ts;
   }
-  return `h${(hash >>> 0).toString(16)}`;
+  return out;
 }
 
-function toComparableSnapshot(snapshot: CloudSyncSnapshot): ComparableCloudSyncSnapshot {
+function instanceId(item: unknown): string {
+  return String((item as any)?.id || "").trim();
+}
+
+// Last time an instance changed on the device that owns this copy of it.
+function instanceEdge(item: unknown): number {
+  const it = item as any;
+  return Math.max(numberOr(it?.updatedAt, 0), numberOr(it?.lastPlayedAt, 0), numberOr(it?.createdAt, 0));
+}
+
+function sortedInstances(list: unknown[]): unknown[] {
+  return [...list].sort((a, b) => (instanceId(a) < instanceId(b) ? -1 : instanceId(a) > instanceId(b) ? 1 : 0));
+}
+
+// What decides "same state": the active instance is per device, and list order doesn't matter.
+function toComparableSnapshot(snapshot: CloudSyncSnapshot) {
   return {
     settings: snapshot.settings && typeof snapshot.settings === "object" ? snapshot.settings : {},
-    activeInstanceId: snapshot.activeInstanceId == null ? null : String(snapshot.activeInstanceId),
-    instances: Array.isArray(snapshot.instances) ? snapshot.instances : [],
+    instances: sortedInstances(Array.isArray(snapshot.instances) ? snapshot.instances : []),
     modsStateByInstance:
       snapshot.modsStateByInstance && typeof snapshot.modsStateByInstance === "object"
         ? snapshot.modsStateByInstance
@@ -255,308 +254,247 @@ function toComparableSnapshot(snapshot: CloudSyncSnapshot): ComparableCloudSyncS
       snapshot.packsStateByInstance && typeof snapshot.packsStateByInstance === "object"
         ? snapshot.packsStateByInstance
         : {},
-    settingsUpdatedAt: numberOr(snapshot.settingsUpdatedAt, 0),
-    instancesUpdatedAt: numberOr(snapshot.instancesUpdatedAt, 0)
+    deletedInstances: readTombstones(snapshot.deletedInstances),
+    settingsUpdatedAt: numberOr(snapshot.settingsUpdatedAt, 0)
   };
 }
 
-function snapshotHasSyncData(snapshot: CloudSyncSnapshot): boolean {
-  return (
-    !!String(snapshot.activeInstanceId || "").trim() ||
-    (Array.isArray(snapshot.instances) && snapshot.instances.length > 0) ||
-    Object.keys(snapshot.modsStateByInstance || {}).length > 0 ||
-    Object.keys(snapshot.packsStateByInstance || {}).length > 0
-  );
+// JSON.stringify with sorted object keys, so equal states always hash the same.
+function stableStringify(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stableStringify).join(",")}]`;
+  if (value && typeof value === "object") {
+    const obj = value as Record<string, unknown>;
+    return `{${Object.keys(obj)
+      .filter((k) => obj[k] !== undefined)
+      .sort()
+      .map((k) => `${JSON.stringify(k)}:${stableStringify(obj[k])}`)
+      .join(",")}}`;
+  }
+  return JSON.stringify(value ?? null);
+}
+
+export function hashSnapshot(snapshot: CloudSyncSnapshot): string {
+  const str = stableStringify(toComparableSnapshot(snapshot));
+  let hash = 2166136261;
+  for (let i = 0; i < str.length; i += 1) {
+    hash ^= str.charCodeAt(i);
+    hash += (hash << 1) + (hash << 4) + (hash << 7) + (hash << 8) + (hash << 24);
+  }
+  return `h${(hash >>> 0).toString(16)}:${str.length}`;
+}
+
+function normalizeRemotePayload(raw: any): CloudSyncSnapshot {
+  const p = raw && typeof raw === "object" ? raw : {};
+  return {
+    settings: (p.settings && typeof p.settings === "object" ? p.settings : {}) as Record<string, unknown>,
+    activeInstanceId: p.activeInstanceId == null ? null : String(p.activeInstanceId),
+    instances: Array.isArray(p.instances) ? p.instances : [],
+    modsStateByInstance:
+      p.modsStateByInstance && typeof p.modsStateByInstance === "object" ? p.modsStateByInstance : {},
+    packsStateByInstance:
+      p.packsStateByInstance && typeof p.packsStateByInstance === "object" ? p.packsStateByInstance : {},
+    deletedInstances: readTombstones(p.deletedInstances),
+    rawUpdatedAt: numberOr(p.rawUpdatedAt, 0),
+    settingsUpdatedAt: numberOr(p.settingsUpdatedAt, 0),
+    instancesUpdatedAt: numberOr(p.instancesUpdatedAt, 0),
+    capturedAt: numberOr(p.capturedAt, 0)
+  };
 }
 
 async function fetchRemoteSyncState(): Promise<CloudSyncRemote> {
   const payload = (await requestLauncherAccountAuthed(PATH_SYNC_STATE, { method: "GET" })) as any;
-  const remotePayload = (payload?.payload || {}) as Partial<CloudSyncSnapshot>;
   return {
     revision: numberOr(payload?.revision, 0),
     updatedAt: numberOr(payload?.updatedAt, 0),
-    payload: {
-      settings: (remotePayload.settings || {}) as Record<string, unknown>,
-      activeInstanceId:
-        remotePayload.activeInstanceId == null ? null : String(remotePayload.activeInstanceId),
-      instances: Array.isArray(remotePayload.instances) ? remotePayload.instances : [],
-      modsStateByInstance:
-        remotePayload.modsStateByInstance && typeof remotePayload.modsStateByInstance === "object"
-          ? (remotePayload.modsStateByInstance as Record<string, unknown>)
-          : {},
-      packsStateByInstance:
-        remotePayload.packsStateByInstance && typeof remotePayload.packsStateByInstance === "object"
-          ? (remotePayload.packsStateByInstance as Record<string, unknown>)
-          : {},
-      settingsUpdatedAt: numberOr(remotePayload.settingsUpdatedAt, 0),
-      instancesUpdatedAt: numberOr(remotePayload.instancesUpdatedAt, 0),
-      capturedAt: numberOr(remotePayload.capturedAt, 0)
-    }
+    payload: normalizeRemotePayload(payload?.payload)
   };
 }
 
 async function pushRemoteSyncState(snapshot: CloudSyncSnapshot, baseRevision: number | null): Promise<CloudSyncRemote> {
   const payload = (await requestLauncherAccountAuthed(PATH_SYNC_STATE, {
     method: "PUT",
-    body: {
-      baseRevision,
-      payload: snapshot
-    }
+    body: { baseRevision, payload: snapshot }
   })) as any;
   return {
     revision: numberOr(payload?.revision, 0),
     updatedAt: numberOr(payload?.updatedAt, Date.now()),
-    payload: {
-      settings: (payload?.payload?.settings || {}) as Record<string, unknown>,
-      activeInstanceId: payload?.payload?.activeInstanceId ?? null,
-      instances: Array.isArray(payload?.payload?.instances) ? payload.payload.instances : [],
-      modsStateByInstance:
-        payload?.payload?.modsStateByInstance && typeof payload.payload.modsStateByInstance === "object"
-          ? payload.payload.modsStateByInstance
-          : {},
-      packsStateByInstance:
-        payload?.payload?.packsStateByInstance && typeof payload.payload.packsStateByInstance === "object"
-          ? payload.payload.packsStateByInstance
-          : {},
-      settingsUpdatedAt: numberOr(payload?.payload?.settingsUpdatedAt, 0),
-      instancesUpdatedAt: numberOr(payload?.payload?.instancesUpdatedAt, 0),
-      capturedAt: numberOr(payload?.payload?.capturedAt, 0)
-    }
+    payload: normalizeRemotePayload(payload?.payload)
   };
 }
 
-async function applyRemoteSnapshot(
-  snapshot: CloudSyncSnapshot
-): Promise<{ settingsPatch: Record<string, unknown> }> {
-  try {
-    await invoke("instances_sync_import", {
-      payload: {
-        activeInstanceId: snapshot.activeInstanceId,
-        instances: Array.isArray(snapshot.instances) ? snapshot.instances : [],
-        modsStateByInstance:
-          snapshot.modsStateByInstance && typeof snapshot.modsStateByInstance === "object"
-            ? snapshot.modsStateByInstance
-            : {},
-        packsStateByInstance:
-          snapshot.packsStateByInstance && typeof snapshot.packsStateByInstance === "object"
-            ? snapshot.packsStateByInstance
-            : {},
-        updatedAt: numberOr(snapshot.rawUpdatedAt, snapshot.instancesUpdatedAt || snapshot.capturedAt || Date.now())
-      }
-    });
-  } catch {
-    // Keep settings pull resilient even if instance import fails.
-  }
-  return { settingsPatch: sanitizeSettings(snapshot.settings || {}) };
+// Writes the merged instance list on this device. Throws if that fails, so a sync never
+// records state it didn't apply.
+async function applyMergedSnapshot(snapshot: CloudSyncSnapshot): Promise<void> {
+  await invoke("instances_sync_import", {
+    payload: {
+      activeInstanceId: snapshot.activeInstanceId,
+      instances: Array.isArray(snapshot.instances) ? snapshot.instances : [],
+      modsStateByInstance: snapshot.modsStateByInstance || {},
+      packsStateByInstance: snapshot.packsStateByInstance || {},
+      deletedInstances: snapshot.deletedInstances || {},
+      updatedAt: Date.now()
+    }
+  });
 }
 
-function chooseConflictPolicy(
-  policy: SyncConflictPolicy,
+// Merges this device's state with the cloud's. Instances are merged one by one: an instance
+// only one side has is kept (unless the other side deleted it later), and when both have it the
+// newer copy wins, or the policy's side for prefer-local / prefer-cloud. Settings are taken as a
+// whole from one side the same way. A tie goes to the cloud, so devices settle on one state.
+export function mergeSyncSnapshots(
   local: CloudSyncSnapshot,
-  remote: CloudSyncSnapshot
-): "local" | "remote" | "conflict" {
-  if (policy === "prefer-local") return "local";
-  if (policy === "prefer-cloud") return "remote";
-  if (policy === "newer-wins") {
-    const localEdge = Math.max(local.settingsUpdatedAt || 0, local.instancesUpdatedAt || 0);
-    const remoteEdge = Math.max(remote.settingsUpdatedAt || 0, remote.instancesUpdatedAt || 0);
-    return localEdge >= remoteEdge ? "local" : "remote";
+  remote: CloudSyncSnapshot,
+  options: { policy?: SyncConflictPolicy; firstSync?: boolean; now?: number } = {}
+): CloudSyncSnapshot {
+  const policy = options.policy || "newer-wins";
+  const now = options.now ?? Date.now();
+
+  const tombstones: Record<string, number> = {};
+  for (const source of [readTombstones(remote.deletedInstances), readTombstones(local.deletedInstances)]) {
+    for (const [id, at] of Object.entries(source)) {
+      if (now - at > TOMBSTONE_TTL_MS) continue;
+      tombstones[id] = Math.max(tombstones[id] || 0, at);
+    }
   }
-  return "conflict";
+
+  const localById = new Map<string, unknown>();
+  for (const item of local.instances || []) if (instanceId(item)) localById.set(instanceId(item), item);
+  const remoteById = new Map<string, unknown>();
+  for (const item of remote.instances || []) if (instanceId(item)) remoteById.set(instanceId(item), item);
+
+  const instances: unknown[] = [];
+  const modsStateByInstance: Record<string, unknown> = {};
+  const packsStateByInstance: Record<string, unknown> = {};
+  for (const id of new Set([...remoteById.keys(), ...localById.keys()])) {
+    const l = localById.get(id);
+    const r = remoteById.get(id);
+    let useLocal: boolean;
+    if (l && !r) useLocal = true;
+    else if (r && !l) useLocal = false;
+    else if (policy === "prefer-local") useLocal = true;
+    else if (policy === "prefer-cloud") useLocal = false;
+    else useLocal = instanceEdge(l) > instanceEdge(r);
+    const winner = useLocal ? l : r;
+    if (tombstones[id] && tombstones[id] >= instanceEdge(winner)) continue;
+    // Brought back (or edited) after a deletion elsewhere: it is alive again.
+    delete tombstones[id];
+    instances.push(winner);
+    const side = useLocal ? local : remote;
+    const other = useLocal ? remote : local;
+    const mods = side.modsStateByInstance?.[id] ?? other.modsStateByInstance?.[id];
+    const packs = side.packsStateByInstance?.[id] ?? other.packsStateByInstance?.[id];
+    if (mods !== undefined) modsStateByInstance[id] = mods;
+    if (packs !== undefined) packsStateByInstance[id] = packs;
+  }
+
+  const remoteHasSettings = Object.keys(remote.settings || {}).length > 0;
+  let settingsFromLocal: boolean;
+  if (!remoteHasSettings) settingsFromLocal = true;
+  // A device's first sync takes the cloud's settings: its own are usually just defaults.
+  else if (options.firstSync) settingsFromLocal = false;
+  else if (policy === "prefer-local") settingsFromLocal = true;
+  else if (policy === "prefer-cloud") settingsFromLocal = false;
+  else settingsFromLocal = numberOr(local.settingsUpdatedAt, 0) > numberOr(remote.settingsUpdatedAt, 0);
+  const settingsSide = settingsFromLocal ? local : remote;
+
+  const keptIds = new Set(instances.map(instanceId));
+  const activeInstanceId =
+    local.activeInstanceId && keptIds.has(local.activeInstanceId)
+      ? local.activeInstanceId
+      : instances.length
+        ? instanceId(instances[0])
+        : null;
+
+  return {
+    settings: settingsSide.settings || {},
+    activeInstanceId,
+    instances,
+    modsStateByInstance,
+    packsStateByInstance,
+    deletedInstances: tombstones,
+    settingsUpdatedAt: numberOr(settingsSide.settingsUpdatedAt, 0),
+    instancesUpdatedAt: Math.max(0, ...instances.map(instanceEdge)),
+    capturedAt: now
+  };
 }
 
 export async function cloudSyncGetState() {
   return readLocalSyncState();
 }
 
+function isRevisionConflict(err: unknown): boolean {
+  const e = err as { statusCode?: unknown; message?: unknown };
+  return Number(e?.statusCode || 0) === 409 || String(e?.message || "").includes("sync_conflict");
+}
+
 export async function cloudSyncSyncNow(input: SyncNowInput): Promise<SyncNowResult> {
-  const meta = readLocalSyncState();
+  const stored = readLocalSyncState();
+  const accountId = input?.accountId ? String(input.accountId) : null;
+  // A different account than last time has a different cloud state: start a fresh baseline.
+  const meta: CloudSyncState =
+    accountId && stored.accountId && stored.accountId !== accountId
+      ? { ...DEFAULT_STATE, accountId }
+      : { ...stored, accountId: accountId ?? stored.accountId ?? null };
+  const firstSync = meta.lastRemoteRevision == null;
+  // "ask" no longer needs a prompt: merging keeps both devices' instances, so the newer copy wins.
+  const policy: SyncConflictPolicy = input?.policy && input.policy !== "ask" ? input.policy : "newer-wins";
   try {
     const localSnapshot = await collectFullLocalSnapshot(input?.settings || {});
     const localHash = hashSnapshot(localSnapshot);
-    const remote = await fetchRemoteSyncState();
-    const remoteHash = hashSnapshot(remote.payload);
+    let remote = await fetchRemoteSyncState();
 
-    if (remoteHash === localHash) {
+    for (let attempt = 0; ; attempt += 1) {
+      const merged = mergeSyncSnapshots(localSnapshot, remote.payload, { policy, firstSync });
+      const mergedHash = hashSnapshot(merged);
+      const changesLocal = mergedHash !== localHash;
+      const changesRemote = mergedHash !== hashSnapshot(remote.payload);
+
+      if (changesLocal) await applyMergedSnapshot(merged);
+
+      let revision = remote.revision;
+      if (changesRemote) {
+        try {
+          revision = (await pushRemoteSyncState(merged, remote.revision)).revision;
+        } catch (err) {
+          // Another device synced in between: merge again on top of what it wrote.
+          if (attempt < 2 && isRevisionConflict(err)) {
+            remote = await fetchRemoteSyncState();
+            continue;
+          }
+          throw err;
+        }
+      }
+
+      const status: SyncNowResult["status"] = changesLocal ? "pulled" : changesRemote ? "pushed" : "up-to-date";
       const next: CloudSyncState = {
         ...meta,
         lastSyncedAt: Date.now(),
-        lastStatus: "up-to-date",
+        lastStatus: status === "pulled" || status === "pushed" ? status : "up-to-date",
         lastError: null,
-        lastRemoteRevision: remote.revision,
-        lastSnapshotHash: localHash
+        lastRemoteRevision: revision,
+        lastSnapshotHash: mergedHash
       };
       writeLocalSyncState(next);
+      const message =
+        changesLocal && changesRemote
+          ? "Merged this device's changes with the cloud."
+          : changesLocal
+            ? "Pulled the latest changes from the cloud."
+            : changesRemote
+              ? "Uploaded this device's changes to the cloud."
+              : "Cloud sync is up to date.";
       return {
         ok: true,
-        status: "up-to-date",
-        message: "Cloud sync is up to date.",
-        lastSyncedAt: next.lastSyncedAt,
-        lastRemoteRevision: next.lastRemoteRevision
-      };
-    }
-
-    const remoteChangedSinceLastSync =
-      meta.lastRemoteRevision != null && remote.revision !== meta.lastRemoteRevision;
-    const localChangedSinceLastSync =
-      meta.lastSnapshotHash != null ? meta.lastSnapshotHash !== localHash : true;
-    const hasSyncBaseline = meta.lastRemoteRevision != null || meta.lastSnapshotHash != null;
-
-    if (!hasSyncBaseline) {
-      const remoteHasSyncData = snapshotHasSyncData(remote.payload);
-      const localHasSyncData = snapshotHasSyncData(localSnapshot);
-
-      if (remoteHasSyncData && !localHasSyncData) {
-        const applied = await applyRemoteSnapshot(remote.payload);
-        const next: CloudSyncState = {
-          ...meta,
-          lastSyncedAt: Date.now(),
-          lastStatus: "pulled",
-          lastError: null,
-          lastRemoteRevision: remote.revision,
-          lastSnapshotHash: remoteHash
-        };
-        writeLocalSyncState(next);
-        return {
-          ok: true,
-          status: "pulled",
-          message: "Pulled existing cloud state onto this device.",
-          lastSyncedAt: next.lastSyncedAt,
-          lastRemoteRevision: next.lastRemoteRevision,
-          settingsPatch: applied.settingsPatch
-        };
-      }
-
-      if (!remoteHasSyncData && localHasSyncData) {
-        const pushed = await pushRemoteSyncState(localSnapshot, remote.revision);
-        const next: CloudSyncState = {
-          ...meta,
-          lastSyncedAt: Date.now(),
-          lastStatus: "pushed",
-          lastError: null,
-          lastRemoteRevision: pushed.revision,
-          lastSnapshotHash: localHash
-        };
-        writeLocalSyncState(next);
-        return {
-          ok: true,
-          status: "pushed",
-          message: "Uploaded this device state as the initial cloud snapshot.",
-          lastSyncedAt: next.lastSyncedAt,
-          lastRemoteRevision: next.lastRemoteRevision
-        };
-      }
-    }
-
-    if (remoteChangedSinceLastSync && !localChangedSinceLastSync) {
-      const applied = await applyRemoteSnapshot(remote.payload);
-      const next: CloudSyncState = {
-        ...meta,
-        lastSyncedAt: Date.now(),
-        lastStatus: "pulled",
-        lastError: null,
-        lastRemoteRevision: remote.revision,
-        lastSnapshotHash: remoteHash
-      };
-      writeLocalSyncState(next);
-      return {
-        ok: true,
-        status: "pulled",
-        message: "Pulled latest cloud state.",
+        status,
+        message,
         lastSyncedAt: next.lastSyncedAt,
         lastRemoteRevision: next.lastRemoteRevision,
-        settingsPatch: applied.settingsPatch
+        settingsPatch: changesLocal ? sanitizeSettings(merged.settings || {}) : null
       };
     }
-
-    if (!remoteChangedSinceLastSync && localChangedSinceLastSync) {
-      const pushed = await pushRemoteSyncState(localSnapshot, remote.revision);
-      const next: CloudSyncState = {
-        ...meta,
-        lastSyncedAt: Date.now(),
-        lastStatus: "pushed",
-        lastError: null,
-        lastRemoteRevision: pushed.revision,
-        lastSnapshotHash: localHash
-      };
-      writeLocalSyncState(next);
-      return {
-        ok: true,
-        status: "pushed",
-        message: "Pushed local state to cloud.",
-        lastSyncedAt: next.lastSyncedAt,
-        lastRemoteRevision: next.lastRemoteRevision
-      };
-    }
-
-    const chosen = chooseConflictPolicy(input?.policy || "ask", localSnapshot, remote.payload);
-    if (chosen === "local") {
-      const pushed = await pushRemoteSyncState(localSnapshot, remote.revision);
-      const next: CloudSyncState = {
-        ...meta,
-        lastSyncedAt: Date.now(),
-        lastStatus: "pushed",
-        lastError: null,
-        lastRemoteRevision: pushed.revision,
-        lastSnapshotHash: localHash
-      };
-      writeLocalSyncState(next);
-      return {
-        ok: true,
-        status: "pushed",
-        message: "Conflict resolved using local state.",
-        lastSyncedAt: next.lastSyncedAt,
-        lastRemoteRevision: next.lastRemoteRevision
-      };
-    }
-    if (chosen === "remote") {
-      const applied = await applyRemoteSnapshot(remote.payload);
-      const next: CloudSyncState = {
-        ...meta,
-        lastSyncedAt: Date.now(),
-        lastStatus: "pulled",
-        lastError: null,
-        lastRemoteRevision: remote.revision,
-        lastSnapshotHash: remoteHash
-      };
-      writeLocalSyncState(next);
-      return {
-        ok: true,
-        status: "pulled",
-        message: "Conflict resolved using cloud state.",
-        lastSyncedAt: next.lastSyncedAt,
-        lastRemoteRevision: next.lastRemoteRevision,
-        settingsPatch: applied.settingsPatch
-      };
-    }
-
-    const conflictNext: CloudSyncState = {
-      ...meta,
-      lastStatus: "conflict",
-      lastError: "Sync conflict detected. Choose local or cloud state.",
-      lastRemoteRevision: remote.revision
-    };
-    writeLocalSyncState(conflictNext);
-    return {
-      ok: false,
-      status: "conflict",
-      message: "Sync conflict detected.",
-      lastSyncedAt: meta.lastSyncedAt,
-      lastRemoteRevision: remote.revision,
-      conflict: {
-        localSettingsUpdatedAt: numberOr(localSnapshot.settingsUpdatedAt, 0),
-        localInstancesUpdatedAt: numberOr(localSnapshot.instancesUpdatedAt, 0),
-        remoteSettingsUpdatedAt: numberOr(remote.payload.settingsUpdatedAt, 0),
-        remoteInstancesUpdatedAt: numberOr(remote.payload.instancesUpdatedAt, 0)
-      }
-    };
   } catch (err: unknown) {
     const msg = String((err as Error)?.message || err || "Sync failed");
-    const next: CloudSyncState = {
-      ...meta,
-      lastStatus: "error",
-      lastError: msg
-    };
+    const next: CloudSyncState = { ...meta, lastStatus: "error", lastError: msg };
     writeLocalSyncState(next);
     return {
       ok: false,
@@ -567,4 +505,3 @@ export async function cloudSyncSyncNow(input: SyncNowInput): Promise<SyncNowResu
     };
   }
 }
-
