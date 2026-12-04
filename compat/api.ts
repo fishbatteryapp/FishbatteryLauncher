@@ -56,6 +56,7 @@ const explicitApiMethods: Record<string, (...args: any[]) => Promise<unknown>> =
     settings: Record<string, unknown>;
     policy?: "ask" | "newer-wins" | "prefer-local" | "prefer-cloud";
     resolveConflict?: boolean;
+    accountId?: string | null;
   }) => cloudSyncSyncNow(payload),
   cloudWorldSyncGetState: () => cloudWorldSyncGetState(),
   cloudWorldSyncUploadWorld: (payload: { instanceId: string; worldId: string; worldName?: string }) =>

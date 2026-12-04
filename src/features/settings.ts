@@ -50,7 +50,7 @@ export const defaultSettings: AppSettings = {
   settingsUpdatedAt: Date.now(),
   cloudSyncEnabled: true,
   cloudSyncAuto: true,
-  cloudSyncConflictPolicy: "ask",
+  cloudSyncConflictPolicy: "newer-wins",
   adsConsent: "unknown",
   usageStats: true,
   librarySortMode: "recent",
@@ -120,7 +120,8 @@ export function getSettings(): AppSettings {
       raw.cloudSyncConflictPolicy === "prefer-local" ||
       raw.cloudSyncConflictPolicy === "prefer-cloud"
         ? raw.cloudSyncConflictPolicy
-        : "ask";
+        : // "ask" is gone: sync merges both devices' instances, so there is nothing to ask.
+          "newer-wins";
     const adsConsent =
       raw.adsConsent === "granted" || raw.adsConsent === "denied" ? raw.adsConsent : "unknown";
     const usageStats = raw.usageStats !== false;
@@ -796,13 +797,12 @@ export function renderSettingsPanels() {
 
     const { row: policyRow } = makeRow(
       "Conflict policy",
-      "Ask lets you choose local/cloud. Newer wins compares latest edit timestamps."
+      "Sync keeps instances from all your devices. When the same instance or your settings changed on two devices, this picks which copy to keep."
     );
     policyRow.style.flexDirection = "column";
     policyRow.style.alignItems = "stretch";
     const policySelect = makeSelect(
       [
-        { value: "ask", label: "Ask every time" },
         { value: "newer-wins", label: "Newer wins" },
         { value: "prefer-local", label: "Always prefer local" },
         { value: "prefer-cloud", label: "Always prefer cloud" }
@@ -811,17 +811,11 @@ export function renderSettingsPanels() {
       (v) => {
         setSettings({
           cloudSyncConflictPolicy:
-            v === "newer-wins" || v === "prefer-local" || v === "prefer-cloud" ? v : "ask"
+            v === "prefer-local" || v === "prefer-cloud" ? v : "newer-wins"
         });
       }
     );
     policyRow.appendChild(policySelect);
-    const policyHint = document.createElement("div");
-    policyHint.className = "setHelp";
-    policyHint.style.marginTop = "6px";
-    policyHint.textContent =
-      "When a conflict popup appears, you can change this default here: Settings > Install > Conflict policy.";
-    policyRow.appendChild(policyHint);
     if (!state.launcherAccount?.activeAccountId) {
       const signInHint = document.createElement("div");
       signInHint.className = "setHelp";

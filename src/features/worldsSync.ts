@@ -50,8 +50,77 @@ export function cloudWorldSyncKey(instanceId: string, worldId: string) {
   return `${String(instanceId || "")}::${String(worldId || "")}`;
 }
 
+// What this device last exchanged with the cloud for each synced world: the cloud copy's
+// timestamp and the local world's timestamp right after the upload or download. Comparing
+// against it tells "changed here", "changed on another device" and "changed on both" apart.
+type WorldSyncBase = { cloudUpdatedAt: number; localStamp: number };
+const WORLD_SYNC_BASE_KEY = "fishbattery.worldSyncBase";
+// File times after an extract or copy can be a little off; ignore differences below this.
+const WORLD_STAMP_SLACK_MS = 2000;
+
+function readWorldSyncBases(): Record<string, WorldSyncBase> {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(WORLD_SYNC_BASE_KEY) || "{}");
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function worldStamp(world: any): number {
+  return Math.max(Number(world?.lastPlayedAt || 0), Number(world?.updatedAt || 0), Number(world?.createdAt || 0));
+}
+
+function cloudStamp(cloudItem: any): number {
+  return Math.max(Number(cloudItem?.updatedAt || 0), Number(cloudItem?.lastSyncedAt || 0));
+}
+
+function worldSyncBaseFor(cloudItem: CloudWorldSyncItemUi): WorldSyncBase | undefined {
+  return readWorldSyncBases()[cloudWorldSyncKey(String(cloudItem.instanceId || ""), String(cloudItem.worldId || ""))];
+}
+
+function recordWorldSyncBase(instanceId: string, worldId: string, base: WorldSyncBase) {
+  const bases = readWorldSyncBases();
+  bases[cloudWorldSyncKey(instanceId, worldId)] = base;
+  try {
+    localStorage.setItem(WORLD_SYNC_BASE_KEY, JSON.stringify(bases));
+  } catch {}
+}
+
+// Reads the world's timestamp after a download, so the fresh files don't count as a local change.
+async function recordWorldDownloaded(instanceId: string, worldId: string, cloudItem: any) {
+  try {
+    const listed = await backend.instanceWorldsList(instanceId);
+    const world = (Array.isArray(listed?.worlds) ? listed.worlds : []).find(
+      (w: any) => String(w?.id || w?.folderName || "") === worldId
+    );
+    if (world) recordWorldSyncBase(instanceId, worldId, { cloudUpdatedAt: cloudStamp(cloudItem), localStamp: worldStamp(world) });
+  } catch {}
+}
+
+// "upload": only this device changed it. "conflict": it changed here and on another device
+// since this device last synced it, so uploading would overwrite the other device's progress.
+export function worldSyncAction(world: any, cloudItem: CloudWorldSyncItemUi | null): "upload" | "skip" | "conflict" {
+  if (!cloudItem) return "upload";
+  const base = worldSyncBaseFor(cloudItem);
+  if (!base) return isWorldTimestampSynced(world, cloudItem) ? "skip" : "upload";
+  const changedHere = worldStamp(world) > base.localStamp + WORLD_STAMP_SLACK_MS;
+  const changedInCloud = cloudStamp(cloudItem) > base.cloudUpdatedAt;
+  if (!changedHere) return "skip";
+  return changedInCloud ? "conflict" : "upload";
+}
+
 export function isWorldFullySyncedToCloud(world: any, cloudItem: CloudWorldSyncItemUi | null) {
   if (!cloudItem) return false;
+  const base = worldSyncBaseFor(cloudItem);
+  if (base) {
+    return worldStamp(world) <= base.localStamp + WORLD_STAMP_SLACK_MS && cloudStamp(cloudItem) <= base.cloudUpdatedAt;
+  }
+  return isWorldTimestampSynced(world, cloudItem);
+}
+
+// Fallback for worlds synced before this device kept a record: compare timestamps.
+function isWorldTimestampSynced(world: any, cloudItem: CloudWorldSyncItemUi) {
   const localTimestamp = Math.max(
     Number(world?.lastPlayedAt || 0),
     Number(world?.updatedAt || 0),
@@ -111,12 +180,14 @@ export async function runCloudSync(manual: boolean, forcedPolicy?: "prefer-local
   if (!s.cloudSyncEnabled) return;
   if (!state.launcherAccount?.activeAccountId) return;
 
-  // "ask" delegates user decision only during manual sync; automated sync uses configured policy.
+  // Sync merges instances from both sides; the policy decides which copy wins when an
+  // instance or the settings changed on both.
   const policy = forcedPolicy || s.cloudSyncConflictPolicy || "ask";
   const result = await backend.cloudSyncSyncNow({
     settings: getSettings() as unknown as Record<string, unknown>,
     policy,
-    resolveConflict: !!forcedPolicy
+    resolveConflict: !!forcedPolicy,
+    accountId: String(state.launcherAccount.activeAccountId)
   });
 
   uiState.cloudSyncState = {
@@ -152,15 +223,6 @@ export async function runCloudSync(manual: boolean, forcedPolicy?: "prefer-local
         await renderAccounts();
       } catch {}
     }
-  }
-
-  if (result.status === "conflict" && manual && policy === "ask") {
-    // Interactive conflict resolution for user-triggered sync runs.
-    const useCloud = await showLauncherConfirm(
-      "Cloud sync conflict detected.\n\nOK = use cloud state\nCancel = keep local state\n\nYou can change this behavior in:\nSettings > Install > Conflict policy"
-    );
-    await runCloudSync(true, useCloud ? "prefer-cloud" : "prefer-local");
-    return;
   }
 
   if (manual) {
@@ -206,6 +268,10 @@ export async function syncWorldToCloud(inst: any, world: any, options?: { silent
       return;
     }
     uiState.cloudWorldSyncState.summary = result.summary;
+    recordWorldSyncBase(instanceId, worldId, {
+      cloudUpdatedAt: result.item ? cloudStamp(result.item) : Date.now(),
+      localStamp: worldStamp(world)
+    });
     await refreshCloudWorldSyncState();
     await renderSettingsPanels();
     if (uiState.selectedInstanceId === instanceId && uiState.selectedInstanceTab === "worlds") {
@@ -220,6 +286,19 @@ export async function syncWorldToCloud(inst: any, world: any, options?: { silent
       await renderInstanceWorldsPage(inst);
     }
   }
+}
+
+// Auto-sync never overwrites a world that also changed on another device; it says so once per
+// launcher run and leaves the choice to the world's Sync and Download buttons.
+const worldConflictsReported = new Set<string>();
+async function reportWorldSyncConflict(item: CloudWorldSyncItemUi) {
+  const key = cloudWorldSyncKey(String(item.instanceId || ""), String(item.worldId || ""));
+  appendLog(`[cloud-world-sync] ${key} changed on this device and on another device; not uploading.`);
+  if (worldConflictsReported.has(key)) return;
+  worldConflictsReported.add(key);
+  await showLauncherAlert(
+    `"${item.worldName || item.worldId || "A world"}" changed on this device and on another device since it last synced.\n\nAuto-sync didn't upload it, so nothing was overwritten. In the instance's Worlds tab, use Sync to keep this device's copy, or Download to take the cloud copy (your local copy is kept as a backup).`
+  );
 }
 
 export async function autoSyncPickedWorldsIfNeeded() {
@@ -267,7 +346,12 @@ export async function autoSyncPickedWorldsIfNeeded() {
             (world: any) => String(world?.id || world?.folderName || "") === String(picked.worldId || "")
           ) || null;
         if (!localWorld) continue;
-        if (isWorldFullySyncedToCloud(localWorld, picked)) continue;
+        const action = worldSyncAction(localWorld, picked);
+        if (action === "skip") continue;
+        if (action === "conflict") {
+          await reportWorldSyncConflict(picked);
+          continue;
+        }
         try {
           await syncWorldToCloud(inst, localWorld, { silent: true });
         } catch (err: any) {
@@ -393,6 +477,7 @@ export async function showWorldVersionsDialog(item: CloudWorldSyncItemUi, inst: 
             instanceId: String(inst?.id || item.instanceId || ""),
             worldId: String(item.worldId || "")
           });
+          await recordWorldDownloaded(String(inst?.id || item.instanceId || ""), String(item.worldId || ""), item);
           if (uiState.selectedInstanceId === String(inst?.id || "") && uiState.selectedInstanceTab === "worlds") {
             await renderInstanceWorldsPage(inst);
           }
@@ -481,6 +566,7 @@ export async function downloadCloudSyncedWorld(item: CloudWorldSyncItemUi, inst:
     await showLauncherAlert(`Could not download "${worldLabel}": ${message}`);
     return;
   }
+  await recordWorldDownloaded(String(inst?.id || ""), String(item.worldId || ""), item);
   if (uiState.selectedInstanceId === String(inst?.id || "") && uiState.selectedInstanceTab === "worlds") {
     await renderInstanceWorldsPage(inst);
   }
