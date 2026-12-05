@@ -106,6 +106,46 @@
 
       <section class="main">
         <div class="topbar">
+          <div class="account">
+            <button id="accountBtn" class="accountBtn">
+              <div class="accountLeft">
+                <span class="avatar" id="accountAvatar">
+                  <img id="accountAvatarImg" />
+                </span>
+                <div class="accountMeta">
+                  <strong id="accountName">Not signed in</strong>
+                  <small id="accountSub">Add an account</small>
+                </div>
+              </div>
+            </button>
+
+            <div id="accountDropdown" class="dropdown">
+              <div class="dropdownHeader">Accounts</div>
+              <div id="accountItems"></div>
+              <div class="popSep"></div>
+              <div style="padding:10px 12px">
+                <button id="accountAdd" class="btn" style="width:100%">+ Add account</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="viewHome" class="content">
+          <div id="homePanelRoot" class="homePanelRoot">
+            <div class="muted" style="font-size:12px">Loading quick actions...</div>
+          </div>
+        </div>
+
+        <div id="viewLibrary" class="content" style="display:none">
+          <div class="sectionTitle sectionTitleCompact">
+            <h2>Library</h2>
+            <div class="topActions">
+              <button id="btnQuickLaunchLatestVanilla" class="btn">Play latest version</button>
+              <button id="btnCreate" class="btn btnPrimary">Create</button>
+              <button id="btnImport" class="btn">Import</button>
+            </div>
+          </div>
+
           <div id="libraryTopbarTools" class="libraryTopbarTools">
             <div class="search searchLarge">
               <span>Search</span>
@@ -146,55 +186,12 @@
             </div>
           </div>
 
-          <div class="account">
-            <button id="accountBtn" class="accountBtn">
-              <div class="accountLeft">
-                <span class="avatar" id="accountAvatar">
-                  <img id="accountAvatarImg" />
-                </span>
-                <div class="accountMeta">
-                  <strong id="accountName">Not signed in</strong>
-                  <small id="accountSub">Add an account</small>
-                </div>
-              </div>
-            </button>
-
-            <div id="accountDropdown" class="dropdown">
-              <div class="dropdownHeader">Accounts</div>
-              <div id="accountItems"></div>
-              <div class="popSep"></div>
-              <div style="padding:10px 12px">
-                <button id="accountAdd" class="btn" style="width:100%">+ Add account</button>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div id="viewHome" class="content">
-          <div id="homePanelRoot" class="homePanelRoot">
-            <div class="muted" style="font-size:12px">Loading quick actions...</div>
-          </div>
-        </div>
-
-        <div id="viewLibrary" class="content" style="display:none">
-          <div class="sectionTitle sectionTitleCompact">
-            <div class="topActions">
-              <button id="btnQuickLaunchLatestVanilla" class="btn">Play latest version</button>
-              <button id="btnCreate" class="btn btnPrimary">Create</button>
-              <button id="btnImport" class="btn">Import</button>
-            </div>
-          </div>
-
           <div id="actionBusyBanner" class="actionBusyBanner" style="display:none" aria-live="polite">
             <div class="actionBusySpinner" aria-hidden="true"></div>
             <div class="actionBusyText">
               <strong id="actionBusyTitle">Working...</strong>
               <div id="actionBusyDetail">Please wait while Fishbattery finishes this action.</div>
             </div>
-          </div>
-
-          <div class="libraryResultsBar">
-            <div id="libraryResultsMeta" class="libraryResultsMeta">Loading library...</div>
           </div>
 
           <div id="instancesGrid" class="grid libraryGrid"></div>
@@ -336,7 +333,6 @@
               <div class="discoverInstanceSummary">
                 <div id="discoverInstanceIcon" class="instanceHeroIcon" aria-hidden="true"></div>
                 <div class="instanceHeroMeta">
-                  <div class="discoverEyebrow">FISHBATTERY CONTENT BAY</div>
                   <h2 id="discoverInstanceName">Discover content</h2>
                   <div id="discoverInstanceSubline" class="instanceHeroSubline">Scoped to this instance</div>
                 </div>
@@ -388,11 +384,6 @@
               </div>
 
               <aside class="discoverSidebar">
-                <div class="discoverSidebarIntro">
-                  <strong>Scoped filters</strong>
-                  <span>Keep browsing tied to this setup unless you intentionally unlock compatibility.</span>
-                </div>
-
                 <label class="discoverSidebarToggle">
                   <input id="discoverHideInstalled" type="checkbox" />
                   <span>Hide installed content</span>
@@ -435,7 +426,6 @@
           <div class="sectionTitle">
             <div>
               <h2>Settings</h2>
-              <p>Launcher preferences (stored locally).</p>
             </div>
           </div>
 
@@ -466,7 +456,6 @@
           <div class="sectionTitle">
             <div>
               <h2>Multiplayer</h2>
-              <p>Link your Playit account, create tunnels, and copy join addresses.</p>
             </div>
           </div>
           <div id="playitPanelRoot"></div>
@@ -476,7 +465,6 @@
           <div class="sectionTitle">
             <div>
               <h2>Skin &amp; Capes</h2>
-              <p>Manage official Minecraft capes for the selected Minecraft account.</p>
             </div>
           </div>
           <div id="capesPanelRoot"></div>

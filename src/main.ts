@@ -33,7 +33,7 @@ import { normalizeBackgroundImageDataUrl, pickImageAsDataUrl, pickPngTextureData
 import {
   $, logsEl, statusText, winBtnMin, winBtnMax, winBtnClose, windowTopbar, windowTopbarPill,
   startupSplash, startupSplashTitle, startupSplashDetail, appShell, instancesGrid, searchInstances,
-  sortInstances, groupInstances, filterInstances, libraryTopbarTools, libraryResultsMeta, navHome,
+  sortInstances, groupInstances, filterInstances, libraryTopbarTools, navHome,
   navLibrary, navCapes, navPlayit, navSettings, navFeedback, sidebarCapesPreview, sidebarCapesPreviewHost,
   sidebarSponsored, sidebarSponsoredBy, sidebarSponsoredMedia, sidebarSponsoredFrame,
   sidebarSponsoredMediaImg, sidebarSponsoredTitle, sidebarSponsoredBody, sidebarSponsoredMediaText,

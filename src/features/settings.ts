@@ -8,9 +8,9 @@ import { OCEAN_THEME_DEFAULT_BG, PREMIUM_THEMES, THEME_BEHAVIOR_TEXT, THEME_ID_S
 import { accountName, customBgImageLayer, discoverHideInstalled, discoverLoaderSelect, discoverPageSizeSelect, discoverPlatformSelect, discoverSortSelect, discoverVersionSelect, filterInstances, groupInstances, settingsPanelGeneral, settingsPanelHooks, settingsPanelInstall, settingsPanelJava, settingsPanelProfile, settingsPanelShell, settingsPanelTheme, settingsPanelWindow, settingsTabGeneral, settingsTabHooks, settingsTabInstall, settingsTabJava, settingsTabProfile, settingsTabTheme, settingsTabWindow, sortInstances } from "../ui/elements";
 import { applyActionButtonIcons, guarded, normalizeStoredWindowSize, openUpgradeFlow, refreshAll, setGlobalActionBusy, setStatus, syncWindowMaxButtonState } from "./core";
 import { backend } from "@/compat";
-import { clearPanel, createUsageBar, makeH3, makeInput, makeRow, makeSelect, makeSwitch, makeTextarea, makeToggle, prefersReducedMotion, showLauncherConfirm } from "../ui/controls";
+import { clearPanel, createUsageBar, makeActionRow, makeGroup, makeH3, makeInput, makeRow, makeSelect, makeSwitch, makeTextarea, makeToggle, prefersReducedMotion, showLauncherConfirm } from "../ui/controls";
 import { cloudSyncStatusText, ensureCloudSyncTimer, runCloudSync, setInstanceWorldsFilter } from "./worldsSync";
-import { formatBytes, formatPlaytime } from "../util/format";
+import { formatBytes, formatPlaytime, humanizeLoader } from "../util/format";
 import { hasPremium, renderProfileImage } from "./accounts";
 import { pickImageAsDataUrl } from "../ui/imagePickers";
 import { preflightSummaryText } from "./content";
@@ -497,7 +497,10 @@ export function renderSettingsPanels() {
   settingsPanelTheme.appendChild(makeH3("Theme"));
 
   {
-    const { row } = makeRow("Base style", "Changes the overall look.");
+    const { row } = makeRow(
+      "Base style",
+      THEME_BEHAVIOR_TEXT[s.theme] + (premium ? "" : " Premium themes unlock with an upgrade from the account menu.")
+    );
     const sel = document.createElement("select");
     sel.className = "setControl";
 
@@ -537,24 +540,10 @@ export function renderSettingsPanels() {
   }
 
   {
-    const { row } = makeRow("Theme behavior", THEME_BEHAVIOR_TEXT[s.theme]);
-    settingsPanelTheme.appendChild(row);
-  }
-
-  if (!premium) {
-    const { row } = makeRow(
-      "Premium themes",
-      "Theme list is split into Free and Premium groups. Upgrade in the account menu to unlock Premium themes."
-    );
-    settingsPanelTheme.appendChild(row);
-  }
-
-  {
     const { row } = makeRow("Accent color", "Applies to interactive accents and highlights.");
     const inp = document.createElement("input");
     inp.type = "color";
-    inp.className = "setControl";
-    inp.style.width = "140px";
+    inp.className = "setControl setColorSwatch";
     inp.value = /^#[0-9a-fA-F]{6}$/.test(s.accentColor) ? s.accentColor : defaultSettings.accentColor;
     inp.oninput = () => setSettings({ accentColor: inp.value });
     row.appendChild(inp);
@@ -1099,23 +1088,8 @@ export function renderSettingsPanels() {
 
 
     // Grouped by topic, with each button on the row it belongs to.
-    const group = (title: string, ...children: (HTMLElement | null)[]) => {
-      const section = document.createElement("section");
-      section.className = "settingsGroup";
-      const heading = document.createElement("h4");
-      heading.className = "settingsGroupTitle";
-      heading.textContent = title;
-      section.append(heading, ...children.filter((c): c is HTMLElement => !!c));
-      return section;
-    };
-    const actionRow = (label: string, help: string, ...buttons: HTMLElement[]) => {
-      const { row } = makeRow(label, help);
-      const actions = document.createElement("div");
-      actions.className = "row settingsActions";
-      actions.append(...buttons);
-      row.appendChild(actions);
-      return row;
-    };
+    const group = makeGroup;
+    const actionRow = makeActionRow;
 
     clearPanel(settingsPanelInstall);
     settingsPanelInstall.append(
@@ -1198,11 +1172,9 @@ export function renderSettingsPanels() {
     settingsPanelWindow.appendChild(row);
   }
   {
-    const { row } = makeRow("Window size (WxH)", "Resize the launcher now and remember the size for future launches.");
+    const { row } = makeRow("Window size", "Resize the launcher now and remember the size for future launches.");
     const wrap = document.createElement("div");
-    wrap.className = "row";
-    wrap.style.justifyContent = "flex-end";
-    wrap.style.gap = "8px";
+    wrap.className = "row settingsActions";
 
     const { width: normalizedWidth, height: normalizedHeight } = normalizeStoredWindowSize(s.winW, s.winH);
 
@@ -1211,14 +1183,16 @@ export function renderSettingsPanels() {
     w.type = "number";
     w.value = String(normalizedWidth);
     w.placeholder = "854";
-    w.style.width = "120px";
+    w.classList.add("setNumberSmall");
+    w.setAttribute("aria-label", "Width");
 
     const h = document.createElement("input");
     h.className = "setControl";
     h.type = "number";
     h.value = String(normalizedHeight);
     h.placeholder = "480";
-    h.style.width = "120px";
+    h.classList.add("setNumberSmall");
+    h.setAttribute("aria-label", "Height");
 
     const applyWindowSize = async () => {
       const next = normalizeStoredWindowSize(Number(w.value || 0), Number(h.value || 0));
@@ -1257,7 +1231,10 @@ export function renderSettingsPanels() {
     w.onblur = () => void applyWindowSize();
     h.onblur = () => void applyWindowSize();
 
-    wrap.append(w, h, applyBtn);
+    const times = document.createElement("span");
+    times.className = "muted";
+    times.textContent = "×";
+    wrap.append(w, times, h, applyBtn);
     row.appendChild(wrap);
     settingsPanelWindow.appendChild(row);
   }
@@ -1290,7 +1267,7 @@ export function renderSettingsPanels() {
 
   // Profile
   clearPanel(settingsPanelProfile);
-  settingsPanelProfile.appendChild(makeH3("Profile Showcase"));
+  settingsPanelProfile.appendChild(makeH3("Profile"));
   const loading = document.createElement("div");
   loading.className = "setHelp";
   loading.textContent = "Loading profile summary...";
@@ -1308,7 +1285,7 @@ export function renderSettingsPanels() {
 export async function renderProfileSettingsPanel() {
   const token = ++uiState.profileRenderToken;
   clearPanel(settingsPanelProfile);
-  settingsPanelProfile.appendChild(makeH3("Profile Showcase"));
+  settingsPanelProfile.appendChild(makeH3("Profile"));
 
   const loading = document.createElement("div");
   loading.className = "setHelp";
@@ -1320,52 +1297,34 @@ export async function renderProfileSettingsPanel() {
     if (token !== uiState.profileRenderToken) return;
 
     clearPanel(settingsPanelProfile);
-    settingsPanelProfile.appendChild(makeH3("Profile Showcase"));
+    settingsPanelProfile.appendChild(makeH3("Profile"));
 
     const tierLabel = getLauncherTier();
-    const cards = document.createElement("div");
-    cards.className = "grid";
+    const stats = document.createElement("div");
+    stats.className = "profileStats";
 
-    const cardData = [
-      { title: "Total playtime", value: formatPlaytime(summary.totals.totalPlaytimeMs) },
-      { title: "Installed mods", value: String(summary.totals.installedMods) },
-      { title: "Subscription", value: tierLabel },
-      {
-        title: "Hardware",
-        value: `${summary.hardware.cpuCores} cores / ${summary.hardwarePublic.ram} RAM / GPU ${summary.hardwarePublic.gpu}`
-      }
+    const hardwareDetail =
+      `${summary.hardware.cpuModel}` + `${summary.hardware.gpuModel ? ` · ${summary.hardware.gpuModel}` : " · GPU unknown"}`;
+    const statData: Array<{ title: string; value: string; detail?: string }> = [
+      { title: "Playtime", value: formatPlaytime(summary.totals.totalPlaytimeMs) },
+      { title: "Installed mods", value: Number(summary.totals.installedMods || 0).toLocaleString() },
+      { title: "Subscription", value: tierLabel.charAt(0).toUpperCase() + tierLabel.slice(1) },
+      { title: "Hardware", value: `${summary.hardware.cpuCores} cores · ${summary.hardwarePublic.ram}`, detail: hardwareDetail }
     ];
 
-    for (const item of cardData) {
-      const card = document.createElement("div");
-      card.className = "setRow";
-      card.style.marginBottom = "0";
-      const left = document.createElement("div");
-      left.style.display = "flex";
-      left.style.flexDirection = "column";
-      const t = document.createElement("div");
-      t.className = "setLabel";
+    for (const item of statData) {
+      const stat = document.createElement("div");
+      stat.className = "profileStat";
+      if (item.detail) stat.title = item.detail;
+      const t = document.createElement("span");
       t.textContent = item.title;
-      const v = document.createElement("div");
-      v.className = "setHelp";
-      v.style.fontSize = "13px";
-      v.style.color = "var(--text)";
+      const v = document.createElement("strong");
       v.textContent = item.value;
-      left.appendChild(t);
-      left.appendChild(v);
-      card.appendChild(left);
-      cards.appendChild(card);
+      stat.append(t, v);
+      stats.appendChild(stat);
     }
 
-    settingsPanelProfile.appendChild(cards);
-
-    const hardwareLocal = document.createElement("div");
-    hardwareLocal.className = "setHelp";
-    hardwareLocal.style.marginTop = "10px";
-    hardwareLocal.textContent =
-      `Local hardware detail: ${summary.hardware.cpuModel}` +
-      `${summary.hardware.gpuModel ? ` | ${summary.hardware.gpuModel}` : " | GPU unknown"}`;
-    settingsPanelProfile.appendChild(hardwareLocal);
+    settingsPanelProfile.appendChild(stats);
 
     const visibilityRow = makeRow(
       "Public profile",
@@ -1391,10 +1350,7 @@ export async function renderProfileSettingsPanel() {
     settingsPanelProfile.appendChild(visibilityRow.row);
 
     const shareRow = document.createElement("div");
-    shareRow.className = "row";
-    shareRow.style.justifyContent = "flex-start";
-    shareRow.style.gap = "8px";
-    shareRow.style.marginTop = "10px";
+    shareRow.className = "row profileActions";
 
     const btnShare = document.createElement("button");
     btnShare.id = "settingsProfileShareBtn";
@@ -1486,51 +1442,34 @@ export async function renderProfileSettingsPanel() {
     shareRow.appendChild(btnShare);
     shareRow.appendChild(btnExport);
     shareRow.appendChild(btnDiscord);
-    settingsPanelProfile.appendChild(shareRow);
-
-    const setupsTitle = document.createElement("div");
-    setupsTitle.className = "setLabel";
-    setupsTitle.style.marginTop = "12px";
-    setupsTitle.textContent = "Installed mod setups";
-    settingsPanelProfile.appendChild(setupsTitle);
-
-    const setupsHelp = document.createElement("div");
-    setupsHelp.className = "setHelp";
-    setupsHelp.textContent = "Per-instance setup summary (mods, preset, playtime).";
-    settingsPanelProfile.appendChild(setupsHelp);
+    // Buttons sit right under the stats they share; the visibility switch follows.
+    stats.after(shareRow);
 
     const setupRows = summary.setups.slice(0, 12);
     if (!setupRows.length) {
       const empty = document.createElement("div");
       empty.className = "setHelp";
-      empty.style.marginTop = "8px";
       empty.textContent = "No instances created yet.";
-      settingsPanelProfile.appendChild(empty);
+      settingsPanelProfile.appendChild(makeGroup("Instances", empty));
     } else {
-      for (const setup of setupRows) {
-        const row = document.createElement("div");
-        row.className = "setRow";
-        const left = document.createElement("div");
-        left.style.display = "flex";
-        left.style.flexDirection = "column";
-        const label = document.createElement("div");
-        label.className = "setLabel";
-        label.textContent = `${setup.name} (${setup.mcVersion} ${setup.loader})`;
-        const meta = document.createElement("div");
-        meta.className = "setHelp";
-        meta.textContent =
-          `${setup.installedMods} mods | ${formatPresetLabel(setup.presetId)} | ` +
-          `${formatPlaytime(setup.playtimeMs)} playtime`;
-        left.appendChild(label);
-        left.appendChild(meta);
-        row.appendChild(left);
-        settingsPanelProfile.appendChild(row);
-      }
+      const rows = setupRows.map((setup) => {
+        const preset = formatPresetLabel(setup.presetId);
+        const loader = String(setup.loader || "").toLowerCase();
+        const version = `${humanizeLoader(loader)} ${setup.mcVersion}`;
+        const bits = [
+          version,
+          `${Number(setup.installedMods || 0).toLocaleString()} mod${setup.installedMods === 1 ? "" : "s"}`,
+          preset && preset !== "None" ? preset : null,
+          `${formatPlaytime(setup.playtimeMs)} played`
+        ].filter(Boolean);
+        return makeRow(setup.name, bits.join(" · ")).row;
+      });
+      settingsPanelProfile.appendChild(makeGroup("Instances", ...rows));
     }
   } catch (err: any) {
     if (token !== uiState.profileRenderToken) return;
     clearPanel(settingsPanelProfile);
-    settingsPanelProfile.appendChild(makeH3("Profile Showcase"));
+    settingsPanelProfile.appendChild(makeH3("Profile"));
     const failed = document.createElement("div");
     failed.className = "setHelp";
     failed.textContent = `Profile summary failed to load: ${String(err?.message ?? err)}`;
