@@ -379,3 +379,106 @@ select:focus{ box-shadow: 0 0 0 2px rgba(var(--accent-rgb), .35); }
 .modal:has(#createFlowIntro:not([style*="none"])){ height: auto; }
 .modal:has(#createFlowIntro:not([style*="none"])) .modalBody{ flex: 0 0 auto; padding-bottom: 22px; }
 .modal:has(#createFlowIntro:not([style*="none"])){ margin-block: auto; }
+
+/* ===== UI round 3 (0.8.0): page headers, Library, instance page, content browser, Multiplayer, Settings ===== */
+
+/* One page header everywhere: the title at Home's size, no subtitle. */
+.sectionTitle{ padding: 6px 2px 4px; margin-bottom: 18px; align-items: center; }
+.sectionTitle h2, .instanceHeroMeta h2, #discoverInstanceName{ font-size: 28px; font-weight: 600; letter-spacing: -.01em; line-height: 1.15; margin: 0; }
+
+/* Library: title and actions on one line, then search and filters. */
+#viewLibrary .sectionTitleCompact{ display: flex; justify-content: space-between; gap: 12px; }
+#viewLibrary .libraryTopbarTools{ gap: 10px; margin: 0 0 18px; }
+
+/* Instance page and content browser: a small back link and underline tabs. */
+#instanceBackBtn, #discoverBackBtn{
+  background: transparent; border-color: transparent; box-shadow: none; color: var(--rd-text-2);
+  padding: 4px 8px 4px 4px; min-height: 0; margin-left: -4px;
+}
+#instanceBackBtn:hover, #discoverBackBtn:hover{ color: var(--text); background: var(--rd-hover); }
+.instancePageHeader{ border-bottom: 0; padding-bottom: 0; }
+.instancePageTabs, .discoverTypeTabs{
+  display: flex; grid-template-columns: none; justify-content: flex-start; gap: 2px; width: auto;
+  background: transparent; border: 0; border-bottom: 1px solid var(--rd-line); border-radius: 0; padding: 0; box-shadow: none;
+}
+.instancePageTabs .tab, .discoverTypeTabs .filterToggle{
+  flex: 0 0 auto; width: auto; min-height: 0; margin-bottom: -1px; padding: 10px 14px;
+  background: transparent; border: 0; border-bottom: 2px solid transparent; border-radius: 0; box-shadow: none;
+  color: var(--rd-text-2); font-weight: 500;
+}
+.instancePageTabs .tab:hover, .discoverTypeTabs .filterToggle:hover{ color: var(--text); background: transparent; transform: none; }
+.instancePageTabs .tab.active, .discoverTypeTabs .filterToggle.active{ color: var(--text); background: transparent; border-bottom-color: var(--accent); }
+/* "Auto fix problems" only looks like a primary action once there is something to fix. */
+#btnApplyDiagnosisFix:disabled{ background: transparent; color: var(--text); border-color: var(--rd-line-strong); box-shadow: none; }
+.emptyInstances{ border: 0; background: transparent; padding: 36px 12px; }
+.emptyInstances strong{ font-size: 15px; font-weight: 600; }
+.emptyInstances p{ color: var(--rd-text-2); }
+
+/* Content browser: same header as the instance page, quiet filter column, compact result list. */
+.discoverPageHeader{ display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 0; background: none; border: 0; box-shadow: none; }
+.discoverPageHeader::before, .discoverPageHeader::after{ display: none; }
+.discoverPageHeader .discoverInstanceSummary{ padding: 0; background: none; border: 0; box-shadow: none; }
+@media (min-width: 860px){
+  .discoverLayout{ grid-template-columns: minmax(0, 1fr) 220px; gap: 28px; }
+}
+.discoverSidebar{ position: static; display: grid; gap: 20px; align-content: start; padding: 0; background: none; border: 0; box-shadow: none; }
+.discoverSidebarSection{ display: grid; gap: 6px; padding: 0; background: none; border: 0; }
+.discoverSidebarHeader strong{ font-size: 13px; font-weight: 600; color: var(--rd-text-2); }
+.discoverSidebarToggle{ padding: 0; background: none; border: 0; font-size: 13px; }
+.discoverLockCard{ display: grid; gap: 4px; padding: 0; background: none; border: 0; }
+.discoverLockValue{ padding: 0; background: none; border: 0; font-size: 14px; font-weight: 600; }
+.discoverLockHelp{ font-size: 12px; color: var(--rd-text-2); }
+.discoverLockCard .btn{ justify-self: start; min-height: 0; padding: 2px 0; background: none; border: 0; box-shadow: none; color: var(--accent); font-size: 12.5px; }
+.discoverLockCard .btn:hover{ background: none; text-decoration: underline; transform: none; }
+.discoverCategoryList{ display: grid; gap: 0; }
+.discoverCategoryBtn{ padding: 5px 8px; background: none; border: 0; border-radius: var(--rd-radius-sm); text-align: left; color: var(--rd-text-2); font-size: 13px; }
+.discoverCategoryBtn:hover{ background: var(--rd-hover); color: var(--text); transform: none; }
+.discoverCategoryBtn.active{ background: var(--rd-raised); color: var(--text); }
+.discoverResults{ display: block; overflow: hidden; border: 1px solid var(--rd-line); border-radius: var(--rd-radius); background: var(--rd-card); }
+.discoverResults:empty{ display: none; }
+.discoverResultRow{
+  display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 14px; align-items: center; min-height: 0;
+  margin: 0; padding: 10px 12px 10px 14px; background: transparent; border: 0; border-bottom: 1px solid var(--rd-line); border-radius: 0; box-shadow: none;
+}
+.discoverResultRow:last-child{ border-bottom: 0; }
+.discoverResultRow:hover{ background: var(--rd-hover); transform: none; }
+.discoverResultRow .instanceInstalledThumb, .discoverResultRow .instanceInstalledThumb img{ width: 40px; height: 40px; border-radius: var(--rd-radius-sm); }
+.discoverResultMeta{ display: block; min-width: 0; overflow: hidden; }
+.discoverResultMeta > *{ display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.discoverResultMeta > .discoverTags{ display: none; }
+.discoverResultTitleRow strong{ font-size: 14px; font-weight: 600; }
+/* Round 2 runs description and subline together on one line for installed mods; here they stay on two. */
+.discoverResultMeta .instanceInstalledDescription, .discoverResultMeta .instanceInstalledSubline{ display: block !important; }
+.discoverResultMeta .instanceInstalledSubline::before{ content: none !important; }
+.discoverResultMeta .instanceInstalledDescription{ margin: 1px 0; }
+.discoverResultMeta .instanceInstalledSubline{ font-size: 12px !important; }
+.discoverResultActions .btn{ min-height: 30px; padding: 0 12px; font-size: 12.5px; }
+.discoverInstalledBtn{ background: transparent; border-color: transparent; color: var(--rd-text-2); }
+
+/* Multiplayer: grouped like Settings > Install. */
+.playitPanel .settingsGroup:first-child{ margin-top: 0; }
+.playitPanel .settingsActions .setControl{ flex: 0 0 auto; width: auto; min-width: 0; }
+.playitPanel .settingsActions .playitCodeInput{ width: 200px; }
+.playitPanel .settingsActions .playitNameInput{ width: 180px; }
+.playitPanel .settingsActions .playitPortInput{ width: 90px; }
+.playitFootnote{ max-width: 760px; margin: 26px 4px 0; font-size: 12px; line-height: 1.5; color: var(--rd-text-2); }
+
+/* Settings > Theme, Window */
+.setColorSwatch{
+  flex: 0 0 auto; width: 44px; min-width: 0; height: 30px; padding: 2px; cursor: pointer;
+  border: 1px solid var(--rd-line-strong); border-radius: var(--rd-radius-sm); background: var(--rd-card);
+}
+.setColorSwatch::-webkit-color-swatch-wrapper{ padding: 0; }
+.setColorSwatch::-webkit-color-swatch{ border: 0; border-radius: 3px; }
+.setNumberSmall{ flex: 0 0 auto; width: 84px; min-width: 0; }
+.settingsActions{ align-items: center; }
+
+/* Settings > Profile */
+.profileStats{ display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 4px 0 14px; }
+.profileStat{ min-width: 0; padding: 12px 14px; border: 1px solid var(--rd-line); border-radius: var(--rd-radius); background: var(--rd-card); }
+.profileStat span{ display: block; font-size: 12px; color: var(--rd-text-2); }
+.profileStat strong{ display: block; margin-top: 2px; font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.profileActions{ justify-content: flex-start; gap: 8px; margin: 0 0 8px; }
+@media (max-width: 760px){
+  .profileStats{ grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

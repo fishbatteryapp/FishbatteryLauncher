@@ -7,7 +7,7 @@ import { backend } from "@/compat";
 import { btnImportLocalCurseForgeProfile, btnImportLocalModrinthProfile, btnImportLocalPrismProfile, instanceAccount, localCurseForgeProfilesHelp, localCurseForgeProfilesSelect, localModrinthProfilesHelp, localModrinthProfilesSelect, localPrismProfilesHelp, localPrismProfilesSelect, newMem, newName, playitPanelRoot, serverAddressInput, serverList, serverNameInput, viewPlayit } from "../ui/elements";
 import { buildInstanceOriginPatch, captureCreateForm, closeModal, ensureFabricApiForFabricInstance, getLaunchContextInstance, getLaunchContextInstanceId, getPreferredInstanceContext, renderInstances } from "./instances";
 import { runTrackedInstall } from "./content";
-import { clearPanel, makeH3, makeInput, makeRow, makeSelect, makeToggle, showLauncherAlert } from "../ui/controls";
+import { clearPanel, makeActionRow, makeGroup, makeInput, makeNote, makeRow, makeSelect, makeToggle, showLauncherAlert } from "../ui/controls";
 import { setActionButtonIconKey } from "../ui/icons";
 import { state } from "../state";
 import { uiState } from "../uiState";
@@ -387,351 +387,265 @@ export function renderPlayitPanel() {
     };
 
     const shell = document.createElement("div");
-    shell.className = "settingsPanel";
-    shell.style.maxHeight = "none";
+    shell.className = "playitPanel";
 
-  const title = makeH3("Playit Account");
-  shell.appendChild(title);
+    const signedIn = !!state.launcherAccount?.activeAccountId;
+    const linked = !!uiState.playitState.linked;
 
-  const statusCard = document.createElement("div");
-  statusCard.className = "setRow";
-  statusCard.style.flexDirection = "column";
-  statusCard.style.alignItems = "stretch";
-  statusCard.style.gap = "10px";
+    // Playit account
+    const btnGetSetupCode = document.createElement("button");
+    btnGetSetupCode.id = "settingsPlayitSetupCodeBtn";
+    btnGetSetupCode.className = "btn";
+    btnGetSetupCode.textContent = "Get setup code";
+    setActionButtonIconKey(btnGetSetupCode, "web");
+    btnGetSetupCode.onclick = () =>
+      guarded(async () => {
+        await openPlayitUrl("https://playit.gg/l/setup-third-party", "Playit setup page");
+      });
 
-  const help = document.createElement("div");
-  help.className = "setHelp";
-  help.textContent =
-    "Fishbattery stores only your user Playit secret locally. Setup-code exchange is routed through the Fishbattery backend.";
-  statusCard.appendChild(help);
+    const btnOpenPlayitAccount = document.createElement("button");
+    btnOpenPlayitAccount.id = "settingsPlayitManageBtn";
+    btnOpenPlayitAccount.className = "btn";
+    btnOpenPlayitAccount.textContent = "Manage Playit account";
+    setActionButtonIconKey(btnOpenPlayitAccount, "web");
+    btnOpenPlayitAccount.onclick = () =>
+      guarded(async () => {
+        await openPlayitUrl("https://playit.gg/account/agents", "Playit account page");
+      });
 
-  const disclaimer = document.createElement("div");
-  disclaimer.className = "setHelp";
-  disclaimer.textContent =
-    "Fishbattery Launcher is not owned by or affiliated with Playit. It integrates with Playit's network for tunneling only.";
-  statusCard.appendChild(disclaimer);
-
-  const accountAccess = document.createElement("div");
-  accountAccess.className = "setHelp";
-  accountAccess.textContent =
-    "You can manage your Playit account, upgrade to Premium, and buy domains directly on playit.gg.";
-  statusCard.appendChild(accountAccess);
-
-  const linkActions = document.createElement("div");
-  linkActions.className = "row";
-  linkActions.style.justifyContent = "flex-start";
-  linkActions.style.gap = "8px";
-  linkActions.style.flexWrap = "wrap";
-
-  const btnGetSetupCode = document.createElement("button");
-  btnGetSetupCode.id = "settingsPlayitSetupCodeBtn";
-  btnGetSetupCode.className = "btn";
-  btnGetSetupCode.textContent = "Get setup code";
-  setActionButtonIconKey(btnGetSetupCode, "web");
-  btnGetSetupCode.onclick = () =>
-    guarded(async () => {
-      await openPlayitUrl("https://playit.gg/l/setup-third-party", "Playit setup page");
-    });
-
-  const btnOpenPlayitAccount = document.createElement("button");
-  btnOpenPlayitAccount.id = "settingsPlayitManageBtn";
-  btnOpenPlayitAccount.className = "btn";
-  btnOpenPlayitAccount.textContent = "Manage Playit account";
-  setActionButtonIconKey(btnOpenPlayitAccount, "web");
-  btnOpenPlayitAccount.onclick = () =>
-    guarded(async () => {
-      await openPlayitUrl("https://playit.gg/account/agents", "Playit account page");
-    });
-
-  linkActions.appendChild(btnGetSetupCode);
-  linkActions.appendChild(btnOpenPlayitAccount);
-  statusCard.appendChild(linkActions);
-
-  const status = document.createElement("div");
-  status.className = "muted";
-  status.style.fontSize = "12px";
-  status.textContent = playitStatusText(uiState.playitState);
-  statusCard.appendChild(status);
-
-  if (!state.launcherAccount?.activeAccountId) {
-    const hint = document.createElement("div");
-    hint.className = "setHelp";
-    hint.textContent =
-      "Sign in to your Fishbattery account first. The launcher uses your signed-in session to exchange Playit setup codes safely.";
-    statusCard.appendChild(hint);
-  } else if (uiState.playitState.linked && uiState.playitState.linkedAt) {
-    const linkedAt = document.createElement("div");
-    linkedAt.className = "setHelp";
-    linkedAt.textContent = `Linked on ${new Date(uiState.playitState.linkedAt).toLocaleString()}.`;
-    statusCard.appendChild(linkedAt);
-  }
-
-  const codeRow = makeRow(
-    "Setup code",
-    "Get a setup code from playit.gg, then click Exchange and link. The code is sent to Fishbattery backend, not stored locally. Playit may keep the setup page open after linking; you can close it and use Manage Playit account."
-  );
-  codeRow.row.style.flexDirection = "column";
-  codeRow.row.style.alignItems = "stretch";
-  const codeInput = makeInput(uiState.playitSetupCodeDraft, "Paste Playit setup code", (v) => {
-    uiState.playitSetupCodeDraft = v;
-  });
-  codeInput.autocomplete = "off";
-  codeInput.spellcheck = false;
-  codeRow.row.appendChild(codeInput);
-  const codeActions = document.createElement("div");
-  codeActions.className = "row";
-  codeActions.style.justifyContent = "flex-start";
-  codeActions.style.gap = "8px";
-  codeActions.style.marginTop = "8px";
-
-  const btnExchange = document.createElement("button");
-  btnExchange.className = "btn";
-  btnExchange.textContent = uiState.playitState.linked ? "Relink account" : "Exchange and link";
-  btnExchange.disabled = !state.launcherAccount?.activeAccountId || !uiState.playitSetupCodeDraft.trim();
-  btnExchange.onclick = () =>
-    guarded(async () => {
-      try {
-        setStatus("Exchanging Playit setup code...");
-        const exchanged = await backend.playitExchangeSetupCode(uiState.playitSetupCodeDraft.trim());
-        setStatus("Validating Playit secret...");
-        await backend.playitLinkSecret(exchanged.secretKey);
-        uiState.playitSetupCodeDraft = "";
-        await refreshPlayitState();
-        appendLog("[playit] Account linked through Fishbattery backend.");
-        setStatus("Playit account linked. You can close the Playit setup page.");
-        renderPlayitPanel();
-      } catch (err: any) {
-        const message = String(err?.message ?? err ?? "Could not link Playit account.");
-        appendLog(`[playit] Link failed: ${message}`);
-        setStatus(message);
-        await showLauncherAlert(message, "Playit link failed");
-      }
-    });
-
-  const btnUnlink = document.createElement("button");
-  btnUnlink.className = "btn";
-  btnUnlink.textContent = "Unlink";
-  btnUnlink.disabled = !uiState.playitState.linked;
-  btnUnlink.onclick = () =>
-    guarded(async () => {
-      await backend.playitUnlink();
-      await refreshPlayitState(true);
-      appendLog("[playit] Account unlinked.");
-      renderPlayitPanel();
-    });
-
-  codeInput.oninput = () => {
-    uiState.playitSetupCodeDraft = codeInput.value;
-    btnExchange.disabled = !state.launcherAccount?.activeAccountId || !uiState.playitSetupCodeDraft.trim();
-  };
-
-  codeActions.appendChild(btnExchange);
-  codeActions.appendChild(btnUnlink);
-  codeRow.row.appendChild(codeActions);
-  statusCard.appendChild(codeRow.row);
-  shell.appendChild(statusCard);
-
-  const currentInstance = getPreferredInstanceContext();
-  const suggestedTunnelName = uiState.playitTunnelNameDraft.trim() || `${currentInstance?.name || "Minecraft"} LAN`;
-
-  const tunnelCard = document.createElement("div");
-  tunnelCard.className = "setRow";
-  tunnelCard.style.flexDirection = "column";
-  tunnelCard.style.alignItems = "stretch";
-  tunnelCard.style.gap = "10px";
-
-  const tunnelIntro = document.createElement("div");
-  tunnelIntro.className = "setHelp";
-  tunnelIntro.textContent =
-    "Free Playit accounts support custom UDP tunnels. Minecraft Java has its own preset. Custom TCP requires Playit Premium.";
-  tunnelCard.appendChild(tunnelIntro);
-
-  const tunnelLimits = document.createElement("div");
-  tunnelLimits.className = "setHelp";
-  tunnelLimits.textContent =
-    "Playit account limits, upgrades, and domains still belong to your own Playit account and are managed on playit.gg.";
-  tunnelCard.appendChild(tunnelLimits);
-
-  const autoTunnelRow = makeRow(
-    "Auto-create LAN tunnel",
-    "When Minecraft logs an Open to LAN port, Fishbattery can create a Playit Minecraft Java tunnel automatically."
-  );
-  const autoTunnelToggle = makeToggle(uiState.playitState.autoTunnelEnabled, async (enabled) => {
-    try {
-      uiState.playitState = {
-        ...uiState.playitState,
-        ...((await backend.playitSetAutoTunnelEnabled(enabled)) as PlayitUiState),
-        lastError: null
-      };
-      appendLog(`[playit] Auto-LAN tunnel ${enabled ? "enabled" : "disabled"}.`);
-      renderPlayitPanel();
-    } catch (err: any) {
-      const message = String(err?.message ?? err ?? "Could not update Playit auto-LAN setting.");
-      appendLog(`[playit] Auto-LAN setting failed: ${message}`);
-      setStatus(message);
-      await showLauncherAlert(message, "Playit setting failed");
-      renderPlayitPanel();
+    let statusText = uiState.playitState.lastError || (linked ? playitStatusText(uiState.playitState) : "Not linked");
+    if (linked && !uiState.playitState.lastError && uiState.playitState.linkedAt) {
+      statusText += ` Linked on ${new Date(uiState.playitState.linkedAt).toLocaleDateString()}.`;
     }
-  });
-  autoTunnelRow.row.appendChild(autoTunnelToggle);
-  tunnelCard.appendChild(autoTunnelRow.row);
+    const statusRow = makeActionRow("Status", statusText, btnGetSetupCode, btnOpenPlayitAccount);
+    const signInNote = signedIn
+      ? null
+      : makeNote("Sign in to your Fishbattery account first, then get a setup code from playit.gg and paste it below.");
 
-  const tunnelControls = document.createElement("div");
-  tunnelControls.className = "row";
-  tunnelControls.style.justifyContent = "flex-start";
-  tunnelControls.style.gap = "8px";
-  tunnelControls.style.flexWrap = "wrap";
-
-  const tunnelNameInput = makeInput(uiState.playitTunnelNameDraft, "Tunnel name", (v) => {
-    uiState.playitTunnelNameDraft = v;
-  });
-  tunnelNameInput.style.maxWidth = "260px";
-  const tunnelModeSelect = makeSelect(
-    [
-      { value: "custom-udp", label: "Custom UDP (Free)" },
-      { value: "minecraft-java", label: "Minecraft Java" },
-      { value: "custom-tcp", label: "Custom TCP (Premium)" }
-    ],
-    uiState.playitTunnelModeDraft,
-    (v) => {
-      if (v === "minecraft-java" || v === "custom-tcp" || v === "custom-udp") {
-        uiState.playitTunnelModeDraft = v;
-      }
-    }
-  );
-  tunnelModeSelect.style.maxWidth = "220px";
-  const tunnelPortInput = makeInput(uiState.playitTunnelPortDraft, "Local port", (v) => {
-    uiState.playitTunnelPortDraft = v.replace(/[^\d]/g, "");
-  });
-  tunnelPortInput.style.maxWidth = "140px";
-  const btnCreateTunnel = document.createElement("button");
-  btnCreateTunnel.className = "btn btnPrimary";
-  btnCreateTunnel.textContent = "Create tunnel";
-  setActionButtonIconKey(btnCreateTunnel, "plus");
-  btnCreateTunnel.disabled = !uiState.playitState.linked || !String(uiState.playitTunnelPortDraft || "").trim();
-  btnCreateTunnel.onclick = () =>
-    guarded(async () => {
-      try {
-        const mode = uiState.playitTunnelModeDraft;
-        if (mode === "minecraft-java") {
-          await createPlayitMinecraftLanTunnel(Number(uiState.playitTunnelPortDraft || 25565), "manual");
-          return;
-        }
-        const created = await backend.playitCreateTunnel({
-          name: suggestedTunnelName,
-          tunnelDescription: mode === "custom-tcp" ? "Custom TCP tunnel" : "Custom UDP tunnel",
-          portType: mode === "custom-tcp" ? ("tcp" as const) : ("udp" as const),
-          portCount: 1,
-          localIp: "127.0.0.1",
-          localPort: Number(uiState.playitTunnelPortDraft || 25565),
-          enabled: true
-        });
-        uiState.playitTunnelNameDraft = "";
-        await refreshPlayitState(true);
-        await finalizePlayitTunnelReady(
-          created?.created ?? null,
-          String(activeInstance?.id || "").trim(),
-          "Playit tunnel"
-        );
-        renderPlayitPanel();
-      } catch (err: any) {
-        const message = String(err?.message ?? err ?? "Could not create Playit tunnel.");
-        appendLog(`[playit] Tunnel create failed: ${message}`);
-        setStatus(message);
-        await showLauncherAlert(message, "Playit tunnel failed");
-      }
+    // Link with a setup code
+    const codeInput = makeInput(uiState.playitSetupCodeDraft, "Paste Playit setup code", (v) => {
+      uiState.playitSetupCodeDraft = v;
     });
+    codeInput.autocomplete = "off";
+    codeInput.spellcheck = false;
+    codeInput.classList.add("playitCodeInput");
 
-  tunnelPortInput.oninput = () => {
-    uiState.playitTunnelPortDraft = tunnelPortInput.value.replace(/[^\d]/g, "");
-    tunnelPortInput.value = uiState.playitTunnelPortDraft;
-    btnCreateTunnel.disabled = !uiState.playitState.linked || !String(uiState.playitTunnelPortDraft || "").trim();
-  };
-
-  tunnelControls.appendChild(tunnelModeSelect);
-  tunnelControls.appendChild(tunnelNameInput);
-  tunnelControls.appendChild(tunnelPortInput);
-  tunnelControls.appendChild(btnCreateTunnel);
-  tunnelCard.appendChild(tunnelControls);
-  shell.appendChild(tunnelCard);
-
-  const tunnelsTitle = makeH3("Tunnels");
-  shell.appendChild(tunnelsTitle);
-
-  if (!uiState.playitState.activeTunnels.length) {
-    const empty = document.createElement("div");
-    empty.className = "setRow";
-    const emptyText = document.createElement("div");
-    emptyText.className = "setHelp";
-    emptyText.textContent = uiState.playitState.linked
-      ? "No tunnels yet. Create one above to get a shareable join address."
-      : "No linked Playit account yet.";
-    empty.appendChild(emptyText);
-    shell.appendChild(empty);
-  } else {
-    for (const tunnel of uiState.playitState.activeTunnels) {
-      const row = document.createElement("div");
-      row.className = "setRow";
-
-      const left = document.createElement("div");
-      left.style.display = "flex";
-      left.style.flexDirection = "column";
-
-      const tunnelTitle = document.createElement("div");
-      tunnelTitle.className = "setLabel";
-      tunnelTitle.textContent = tunnel.name || tunnel.joinAddress || tunnel.assignedDomain || tunnel.id;
-      const meta = document.createElement("div");
-      meta.className = "setHelp";
-      meta.textContent = tunnel.joinAddress
-        ? `Join: ${tunnel.joinAddress}`
-        : `Allocation: ${tunnel.allocationStatus || "pending"}`;
-      const sub = document.createElement("div");
-      sub.className = "setHelp";
-      sub.textContent = `Local ${tunnel.localIp || "127.0.0.1"}:${tunnel.localPort || "?"} • ${tunnel.active ? "Active" : "Inactive"}`;
-
-      left.appendChild(tunnelTitle);
-      left.appendChild(meta);
-      left.appendChild(sub);
-      row.appendChild(left);
-
-      const actions = document.createElement("div");
-      actions.className = "row";
-      actions.style.justifyContent = "flex-end";
-      actions.style.gap = "8px";
-
-      const btnCopy = document.createElement("button");
-      btnCopy.className = "btn";
-      btnCopy.textContent = "Copy";
-      setActionButtonIconKey(btnCopy, "copy");
-      btnCopy.disabled = !tunnel.joinAddress;
-      btnCopy.onclick = () =>
-        guarded(async () => {
-          await navigator.clipboard.writeText(String(tunnel.joinAddress || ""));
-          appendLog(`[playit] Copied join address: ${tunnel.joinAddress}`);
-        });
-
-      const btnDelete = document.createElement("button");
-      btnDelete.className = "btn";
-      btnDelete.textContent = "Delete";
-      setActionButtonIconKey(btnDelete, "trash");
-      btnDelete.onclick = () =>
-        guarded(async () => {
-          await backend.playitDeleteTunnel(tunnel.id);
-          const currentInstanceId = String(activeInstance?.id || "").trim();
-          if (currentInstanceId) {
-            await removePlayitServerEntry(currentInstanceId, tunnel.id);
-          }
-          await refreshPlayitState(true);
-          appendLog(`[playit] Deleted tunnel ${tunnel.id}.`);
+    const btnExchange = document.createElement("button");
+    btnExchange.className = "btn";
+    btnExchange.textContent = linked ? "Relink account" : "Exchange and link";
+    btnExchange.disabled = !signedIn || !uiState.playitSetupCodeDraft.trim();
+    btnExchange.onclick = () =>
+      guarded(async () => {
+        try {
+          setStatus("Exchanging Playit setup code...");
+          const exchanged = await backend.playitExchangeSetupCode(uiState.playitSetupCodeDraft.trim());
+          setStatus("Validating Playit secret...");
+          await backend.playitLinkSecret(exchanged.secretKey);
+          uiState.playitSetupCodeDraft = "";
+          await refreshPlayitState();
+          appendLog("[playit] Account linked through Fishbattery backend.");
+          setStatus("Playit account linked. You can close the Playit setup page.");
           renderPlayitPanel();
-        });
+        } catch (err: any) {
+          const message = String(err?.message ?? err ?? "Could not link Playit account.");
+          appendLog(`[playit] Link failed: ${message}`);
+          setStatus(message);
+          await showLauncherAlert(message, "Playit link failed");
+        }
+      });
 
-      actions.appendChild(btnCopy);
-      actions.appendChild(btnDelete);
-      row.appendChild(actions);
-      shell.appendChild(row);
+    const btnUnlink = document.createElement("button");
+    btnUnlink.className = "btn";
+    btnUnlink.textContent = "Unlink";
+    btnUnlink.onclick = () =>
+      guarded(async () => {
+        await backend.playitUnlink();
+        await refreshPlayitState(true);
+        appendLog("[playit] Account unlinked.");
+        renderPlayitPanel();
+      });
+
+    codeInput.oninput = () => {
+      uiState.playitSetupCodeDraft = codeInput.value;
+      btnExchange.disabled = !signedIn || !uiState.playitSetupCodeDraft.trim();
+    };
+
+    const codeControls: HTMLElement[] = [codeInput, btnExchange];
+    if (linked) codeControls.push(btnUnlink);
+    const codeRow = makeActionRow(
+      "Setup code",
+      "Paste the code from playit.gg and link it to this launcher. The code goes through the Fishbattery backend and isn't stored.",
+      ...codeControls
+    );
+
+    // Tunnels
+    const currentInstance = getPreferredInstanceContext();
+    const suggestedTunnelName = uiState.playitTunnelNameDraft.trim() || `${currentInstance?.name || "Minecraft"} LAN`;
+
+    const autoTunnelRow = makeRow(
+      "Auto-create LAN tunnel",
+      "When Minecraft logs an Open to LAN port, Fishbattery can create a Playit Minecraft Java tunnel automatically."
+    );
+    const autoTunnelToggle = makeToggle(uiState.playitState.autoTunnelEnabled, async (enabled) => {
+      try {
+        uiState.playitState = {
+          ...uiState.playitState,
+          ...((await backend.playitSetAutoTunnelEnabled(enabled)) as PlayitUiState),
+          lastError: null
+        };
+        appendLog(`[playit] Auto-LAN tunnel ${enabled ? "enabled" : "disabled"}.`);
+        renderPlayitPanel();
+      } catch (err: any) {
+        const message = String(err?.message ?? err ?? "Could not update Playit auto-LAN setting.");
+        appendLog(`[playit] Auto-LAN setting failed: ${message}`);
+        setStatus(message);
+        await showLauncherAlert(message, "Playit setting failed");
+        renderPlayitPanel();
+      }
+    });
+    autoTunnelRow.row.appendChild(autoTunnelToggle);
+
+    const tunnelNameInput = makeInput(uiState.playitTunnelNameDraft, "Tunnel name", (v) => {
+      uiState.playitTunnelNameDraft = v;
+    });
+    tunnelNameInput.classList.add("playitNameInput");
+    const tunnelModeSelect = makeSelect(
+      [
+        { value: "custom-udp", label: "Custom UDP (Free)" },
+        { value: "minecraft-java", label: "Minecraft Java" },
+        { value: "custom-tcp", label: "Custom TCP (Premium)" }
+      ],
+      uiState.playitTunnelModeDraft,
+      (v) => {
+        if (v === "minecraft-java" || v === "custom-tcp" || v === "custom-udp") {
+          uiState.playitTunnelModeDraft = v;
+        }
+      }
+    );
+    tunnelModeSelect.classList.add("playitModeSelect");
+    const tunnelPortInput = makeInput(uiState.playitTunnelPortDraft, "Port", (v) => {
+      uiState.playitTunnelPortDraft = v.replace(/[^\d]/g, "");
+    });
+    tunnelPortInput.classList.add("playitPortInput");
+    const btnCreateTunnel = document.createElement("button");
+    btnCreateTunnel.className = "btn btnPrimary";
+    btnCreateTunnel.textContent = "Create tunnel";
+    setActionButtonIconKey(btnCreateTunnel, "plus");
+    btnCreateTunnel.disabled = !linked || !String(uiState.playitTunnelPortDraft || "").trim();
+    btnCreateTunnel.onclick = () =>
+      guarded(async () => {
+        try {
+          const mode = uiState.playitTunnelModeDraft;
+          if (mode === "minecraft-java") {
+            await createPlayitMinecraftLanTunnel(Number(uiState.playitTunnelPortDraft || 25565), "manual");
+            return;
+          }
+          const created = await backend.playitCreateTunnel({
+            name: suggestedTunnelName,
+            tunnelDescription: mode === "custom-tcp" ? "Custom TCP tunnel" : "Custom UDP tunnel",
+            portType: mode === "custom-tcp" ? ("tcp" as const) : ("udp" as const),
+            portCount: 1,
+            localIp: "127.0.0.1",
+            localPort: Number(uiState.playitTunnelPortDraft || 25565),
+            enabled: true
+          });
+          uiState.playitTunnelNameDraft = "";
+          await refreshPlayitState(true);
+          await finalizePlayitTunnelReady(
+            created?.created ?? null,
+            String(activeInstance?.id || "").trim(),
+            "Playit tunnel"
+          );
+          renderPlayitPanel();
+        } catch (err: any) {
+          const message = String(err?.message ?? err ?? "Could not create Playit tunnel.");
+          appendLog(`[playit] Tunnel create failed: ${message}`);
+          setStatus(message);
+          await showLauncherAlert(message, "Playit tunnel failed");
+        }
+      });
+
+    tunnelPortInput.oninput = () => {
+      uiState.playitTunnelPortDraft = tunnelPortInput.value.replace(/[^\d]/g, "");
+      tunnelPortInput.value = uiState.playitTunnelPortDraft;
+      btnCreateTunnel.disabled = !linked || !String(uiState.playitTunnelPortDraft || "").trim();
+    };
+
+    const newTunnelRow = makeActionRow(
+      "New tunnel",
+      "Pick a type, a name and the local port.",
+      tunnelModeSelect,
+      tunnelNameInput,
+      tunnelPortInput,
+      btnCreateTunnel
+    );
+
+    const tunnelRows: HTMLElement[] = [];
+    if (!uiState.playitState.activeTunnels.length) {
+      const empty = document.createElement("div");
+      empty.className = "setRow";
+      const emptyText = document.createElement("div");
+      emptyText.className = "setHelp";
+      emptyText.textContent = linked
+        ? "No tunnels yet. Create one above to get a shareable join address."
+        : "No linked Playit account yet.";
+      empty.appendChild(emptyText);
+      tunnelRows.push(empty);
+    } else {
+      for (const tunnel of uiState.playitState.activeTunnels) {
+        const btnCopy = document.createElement("button");
+        btnCopy.className = "btn";
+        btnCopy.textContent = "Copy";
+        setActionButtonIconKey(btnCopy, "copy");
+        btnCopy.disabled = !tunnel.joinAddress;
+        btnCopy.onclick = () =>
+          guarded(async () => {
+            await navigator.clipboard.writeText(String(tunnel.joinAddress || ""));
+            appendLog(`[playit] Copied join address: ${tunnel.joinAddress}`);
+          });
+
+        const btnDelete = document.createElement("button");
+        btnDelete.className = "btn";
+        btnDelete.textContent = "Delete";
+        setActionButtonIconKey(btnDelete, "trash");
+        btnDelete.onclick = () =>
+          guarded(async () => {
+            await backend.playitDeleteTunnel(tunnel.id);
+            const currentInstanceId = String(activeInstance?.id || "").trim();
+            if (currentInstanceId) {
+              await removePlayitServerEntry(currentInstanceId, tunnel.id);
+            }
+            await refreshPlayitState(true);
+            appendLog(`[playit] Deleted tunnel ${tunnel.id}.`);
+            renderPlayitPanel();
+          });
+
+        const where = tunnel.joinAddress ? `Join: ${tunnel.joinAddress}` : `Allocation: ${tunnel.allocationStatus || "pending"}`;
+        const local = `Local ${tunnel.localIp || "127.0.0.1"}:${tunnel.localPort || "?"}`;
+        tunnelRows.push(
+          makeActionRow(
+            tunnel.name || tunnel.joinAddress || tunnel.assignedDomain || tunnel.id,
+            `${where} · ${local} · ${tunnel.active ? "Active" : "Inactive"}`,
+            btnCopy,
+            btnDelete
+          )
+        );
+      }
     }
-  }
+
+    const footnote = document.createElement("p");
+    footnote.className = "playitFootnote";
+    footnote.textContent =
+      "Fishbattery Launcher is not owned by or affiliated with Playit; it uses Playit's network for tunneling only. " +
+      "Only your Playit secret is stored, locally on this device. Free accounts support custom UDP tunnels; " +
+      "Custom TCP needs Playit Premium. Account limits, upgrades and domains are managed on playit.gg.";
+
+    shell.append(
+      makeGroup("Playit account", statusRow, signInNote),
+      makeGroup("Link", codeRow),
+      makeGroup("Tunnels", autoTunnelRow.row, newTunnelRow, ...tunnelRows),
+      footnote
+    );
 
     playitPanelRoot.appendChild(shell);
     applyActionButtonIcons();

@@ -20,7 +20,6 @@ export const sortInstances = $("sortInstances") as HTMLSelectElement;
 export const groupInstances = $("groupInstances") as HTMLSelectElement;
 export const filterInstances = $("filterInstances") as HTMLSelectElement;
 export const libraryTopbarTools = $("libraryTopbarTools");
-export const libraryResultsMeta = $("libraryResultsMeta");
 export const navHome = $("navHome");
 export const navLibrary = $("navLibrary");
 export const navCapes = $("navCapes");

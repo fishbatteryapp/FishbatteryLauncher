@@ -169,6 +169,35 @@ export function makeRow(label: string, help?: string) {
   return { row, left };
 }
 
+// Settings-style group: a small heading followed by rows.
+export function makeGroup(title: string, ...children: (HTMLElement | null | undefined)[]) {
+  const section = document.createElement("section");
+  section.className = "settingsGroup";
+  const heading = document.createElement("h4");
+  heading.className = "settingsGroupTitle";
+  heading.textContent = title;
+  section.append(heading, ...children.filter((c): c is HTMLElement => !!c));
+  return section;
+}
+
+// Row with a label, help text and controls aligned on the right.
+export function makeActionRow(label: string, help: string, ...controls: HTMLElement[]) {
+  const { row } = makeRow(label, help);
+  const actions = document.createElement("div");
+  actions.className = "row settingsActions";
+  actions.append(...controls);
+  row.appendChild(actions);
+  return row;
+}
+
+// Highlighted note inside a group.
+export function makeNote(text: string) {
+  const note = document.createElement("div");
+  note.className = "setHelp settingsNote";
+  note.textContent = text;
+  return note;
+}
+
 // Make switch.
 export function makeSwitch(checked: boolean, onChange: (v: boolean) => void) {
   const wrap = document.createElement("label");

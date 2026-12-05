@@ -7,7 +7,7 @@ import { ICON_ASSETS, setButtonAssetIcon, setIconButtonAsset } from "../ui/icons
 import { PACK_CATALOG } from "../../shared/modrinthPackCatalog";
 import { appendLog, renderDebugLogsVisibility, renderLaunchDiagnosis, renderSessionLogs, runLaunchDiagnosis } from "./logs";
 import { backend } from "@/compat";
-import { btnBrowseInstanceContent, btnCreate, instanceAccount, btnCreateFlowBack, btnCreateImportNow, btnImport, btnImportLocalCurseForgeProfile, btnImportLocalModrinthProfile, btnRefreshLocalCurseForgeProfiles, btnRefreshLocalModrinthProfiles, createCurseForgePanel, createCustomFields, createFilterReleases, createFilterSnapshots, createFlowBadge, createFlowDescription, createFlowIntro, createFlowStepLabel, createFlowTitle, createFlowWorkspace, createLoaderHint, createLoaderType, createLoaderVersion, createModrinthPanel, createProviderImport, createProviderMarketplace, createProviderMarketplaceHelp, createProviderMarketplaceTitle, createSourceATLauncher, createSourceCurseForge, createSourceCustom, createSourceFTB, createSourceField, createSourceHint, createSourceImport, createSourceModrinth, createSourceTechnic, instanceBreadcrumbs, instanceContentResultsLabel, instanceContentSearchInput, instanceContentSearchKind, instanceContentSearchResults, instanceContentSummary, instanceEditBtn, instanceFilterAll, instanceFilterMods, instanceFilterResourcepacks, instanceFilterShaderpacks, instanceFilterUpdates, instanceHeroBadges, instanceHeroIcon, instanceHeroName, instanceHeroSubline, instanceIconHint, instanceIconOffsetX, instanceIconOffsetXValue, instanceIconOffsetY, instanceIconOffsetYValue, instanceIconPreviewFrame, instanceIconPreviewImage, instanceIconPreviewStatus, instanceIconPreviewWrap, instanceIconScale, instanceIconScaleValue, instanceIconTransformControls, instanceInstalledList, instanceInstalledSearch, instanceOpenFolderBtn, instanceOpenWorldFolderBtn, instancePageContent, instancePageLogs, instancePageWorlds, instancePlayBtn, instancePreset, instanceRefreshContentBtn, instanceSyncEnabled, instanceTabContent, instanceTabLogs, instanceTabWorlds, instanceUpdateContentBtn, instanceUploadFilesBtn, instanceUploadFilesDropdown, instanceUploadModsOption, instanceUploadResourcepacksOption, instanceUploadShaderpacksOption, instanceWorldsListPage, instanceWorldsSummary, instancesGrid, libraryResultsMeta, librarySummaryCards, libraryTopbarTools, modalBackdrop, modalBusyDetail, modalBusyOverlay, modalBusyTitle, modalCancel, modalClose, modalCreate, modalPanelDiscover, modalPanelGeneral, modalPanelInstalled, modalTabDiscover, modalTabGeneral, modalTabInstalled, modalTitle, modrinthSearchInput, modrinthSearchResults, newMem, newName, newVersion, optProfile, providerArchiveActions, providerArchiveHelp, providerResultsLabel, providerSearchInput, providerSearchResults, searchInstances, viewDiscover, viewInstance, viewLibrary, windowTopbarPill } from "../ui/elements";
+import { btnBrowseInstanceContent, btnCreate, instanceAccount, btnCreateFlowBack, btnCreateImportNow, btnImport, btnImportLocalCurseForgeProfile, btnImportLocalModrinthProfile, btnRefreshLocalCurseForgeProfiles, btnRefreshLocalModrinthProfiles, createCurseForgePanel, createCustomFields, createFilterReleases, createFilterSnapshots, createFlowBadge, createFlowDescription, createFlowIntro, createFlowStepLabel, createFlowTitle, createFlowWorkspace, createLoaderHint, createLoaderType, createLoaderVersion, createModrinthPanel, createProviderImport, createProviderMarketplace, createProviderMarketplaceHelp, createProviderMarketplaceTitle, createSourceATLauncher, createSourceCurseForge, createSourceCustom, createSourceFTB, createSourceField, createSourceHint, createSourceImport, createSourceModrinth, createSourceTechnic, instanceBreadcrumbs, instanceContentResultsLabel, instanceContentSearchInput, instanceContentSearchKind, instanceContentSearchResults, instanceContentSummary, instanceEditBtn, instanceFilterAll, instanceFilterMods, instanceFilterResourcepacks, instanceFilterShaderpacks, instanceFilterUpdates, instanceHeroBadges, instanceHeroIcon, instanceHeroName, instanceHeroSubline, instanceIconHint, instanceIconOffsetX, instanceIconOffsetXValue, instanceIconOffsetY, instanceIconOffsetYValue, instanceIconPreviewFrame, instanceIconPreviewImage, instanceIconPreviewStatus, instanceIconPreviewWrap, instanceIconScale, instanceIconScaleValue, instanceIconTransformControls, instanceInstalledList, instanceInstalledSearch, instanceOpenFolderBtn, instanceOpenWorldFolderBtn, instancePageContent, instancePageLogs, instancePageWorlds, instancePlayBtn, instancePreset, instanceRefreshContentBtn, instanceSyncEnabled, instanceTabContent, instanceTabLogs, instanceTabWorlds, instanceUpdateContentBtn, instanceUploadFilesBtn, instanceUploadFilesDropdown, instanceUploadModsOption, instanceUploadResourcepacksOption, instanceUploadShaderpacksOption, instanceWorldsListPage, instanceWorldsSummary, instancesGrid, librarySummaryCards, libraryTopbarTools, modalBackdrop, modalBusyDetail, modalBusyOverlay, modalBusyTitle, modalCancel, modalClose, modalCreate, modalPanelDiscover, modalPanelGeneral, modalPanelInstalled, modalTabDiscover, modalTabGeneral, modalTabInstalled, modalTitle, modrinthSearchInput, modrinthSearchResults, newMem, newName, newVersion, optProfile, providerArchiveActions, providerArchiveHelp, providerResultsLabel, providerSearchInput, providerSearchResults, searchInstances, viewDiscover, viewInstance, viewLibrary, windowTopbarPill } from "../ui/elements";
 import { compareMcVersions, formatBytes, formatPlaytime, formatRelativeTimestamp, humanizeLoader, titleCaseWords, withTimeout } from "../util/format";
 import { fillInstanceAccountDropdown } from "./accounts";
 import { getInstanceLocalContentSnapshot, getPrettyName, inferLocalModDescription, isBlockingValidationIssue, maybeOfferRollback, normalizeInstalledProjectKey, pickAndAdd, renderInstanceMods, renderLocalContent } from "./content";
@@ -1911,31 +1911,6 @@ export function renderLibrarySummaryCards(visibleItems: any[], allItems: any[], 
     .join("");
 }
 
-export function renderLibraryResultsMeta(visibleItems: any[]) {
-  if (!libraryResultsMeta) return;
-  const groupLabel =
-    uiState.instanceGroupMode === "none"
-      ? "Ungrouped"
-      : uiState.instanceGroupMode === "type"
-      ? "Grouped by type"
-      : uiState.instanceGroupMode === "source"
-      ? "Grouped by source"
-      : uiState.instanceGroupMode === "loader"
-      ? "Grouped by loader"
-      : uiState.instanceGroupMode === "version"
-      ? "Grouped by Minecraft version"
-      : "Grouped by sync state";
-  const sortLabel =
-    uiState.instanceSortMode === "recent"
-      ? "newest first"
-      : uiState.instanceSortMode === "name"
-      ? "name"
-      : uiState.instanceSortMode === "version"
-      ? "version"
-      : "loader";
-  libraryResultsMeta.textContent = `${visibleItems.length} instance${visibleItems.length === 1 ? "" : "s"} shown • ${groupLabel} • Sorted by ${sortLabel}`;
-}
-
 export function buildRunningSignature(instances: any[], snapshot: RunningSnapshot): string {
   if (!instances.length) return "";
   return instances
@@ -2099,7 +2074,6 @@ export async function renderInstances() {
   uiState.lastRunningSignature = buildRunningSignature(allInstances, runningSnapshot);
   updateTopbarRunningPill(runningSnapshot.count);
   renderLibrarySummaryCards(items, allInstances, runningSnapshot.count);
-  renderLibraryResultsMeta(items);
 
   if (!items.length) {
     if (generation !== uiState.renderInstancesGeneration) return;

@@ -317,17 +317,18 @@ export function renderDiscoverLockCard(
   const valueChip = document.createElement("div");
   valueChip.className = "discoverLockValue";
   valueChip.textContent = value || "Any";
+  // Only explain the filter once it's unlocked, when results may not fit the instance.
   const help = document.createElement("div");
   help.className = "discoverLockHelp";
-  help.textContent = locked
-    ? `${label} is provided by the instance. Unlocking may allow incompatible content.`
-    : `This filter is unlocked. Use with care if you want to browse outside the current instance profile.`;
+  help.textContent = "Unlocked: results may not work with this instance.";
   const button = document.createElement("button");
   button.type = "button";
   button.className = "btn";
   button.textContent = locked ? `Unlock ${label.toLowerCase()}` : `Lock ${label.toLowerCase()}`;
   button.onclick = onToggle;
-  target.append(valueChip, help, button);
+  target.append(valueChip);
+  if (!locked) target.append(help);
+  target.append(button);
 }
 
 export async function renderDiscoverPage() {
@@ -376,8 +377,8 @@ export async function renderDiscoverPage() {
 
   const iconData = await backend.instancesGetIcon(inst.id).catch(() => null);
   renderInstanceIconInto(discoverInstanceIcon, inst, iconData);
-  discoverInstanceName.textContent = `${inst.name || "Instance"} content bay`;
-  discoverInstanceSubline.textContent = `${humanizeLoader(getInstanceDisplayLoader(inst))} ${inst.mcVersion || "unknown"} • Fishbattery-scoped browsing`;
+  discoverInstanceName.textContent = inst.name || "Instance";
+  discoverInstanceSubline.textContent = `${humanizeLoader(getInstanceDisplayLoader(inst))} ${inst.mcVersion || "unknown"}`;
 
   renderDiscoverLockCard(
     discoverVersionLock,
@@ -543,14 +544,14 @@ export async function renderDiscoverPage() {
   const lastVisible = totalHits ? Math.min(pageOffset + visibleHits.length, totalHits) : 0;
   const hiddenInstalledNote =
     uiState.discoverHideInstalledState && hits.length !== visibleHits.length
-      ? ` • ${visibleHits.length} visible after hiding installed`
+      ? ` · ${visibleHits.length} visible after hiding installed`
       : "";
   discoverResultsMeta.textContent =
-    `${totalHits.toLocaleString()} result${totalHits === 1 ? "" : "s"} in the bay • Showing ${firstVisible.toLocaleString()}-${lastVisible.toLocaleString()}` +
-    ` • Page ${uiState.discoverPage} of ${totalPages}` +
-    ` • ${uiState.discoverPlatform === "all" ? "Mixed providers" : getDiscoverProviderLabel(uiState.discoverPlatform)}` +
-    `${uiState.discoverKind === "mods" ? ` • ${humanizeLoader(resolvedLoader)}` : ""}` +
-    `${resolvedVersion ? ` • ${resolvedVersion}` : ""}` +
+    `${totalHits.toLocaleString()} result${totalHits === 1 ? "" : "s"} · Showing ${firstVisible.toLocaleString()}-${lastVisible.toLocaleString()}` +
+    ` · Page ${uiState.discoverPage} of ${totalPages}` +
+    `${uiState.discoverPlatform === "all" ? "" : ` · ${getDiscoverProviderLabel(uiState.discoverPlatform)}`}` +
+    `${uiState.discoverKind === "mods" ? ` · ${humanizeLoader(resolvedLoader)}` : ""}` +
+    `${resolvedVersion ? ` · ${resolvedVersion}` : ""}` +
     hiddenInstalledNote;
   discoverResults.innerHTML = "";
   renderDiscoverPagination(uiState.discoverPage, totalPages);
@@ -596,13 +597,13 @@ export async function renderDiscoverPage() {
     const sub = document.createElement("div");
     sub.className = "instanceInstalledSubline";
     const bits = [
-      `${getDiscoverProviderLabel(hit.source)} via Fishbattery`,
+      getDiscoverProviderLabel(hit.source),
       hit.author ? `by ${hit.author}` : null,
       `${Number(hit.downloads || 0).toLocaleString()} downloads`,
       `${Number(hit.follows || 0).toLocaleString()} follows`,
       hit.dateModified ? formatRelativeTimestamp(new Date(String(hit.dateModified)).getTime()) : null
     ].filter(Boolean);
-    sub.textContent = bits.join(" • ");
+    sub.textContent = bits.join(" · ");
 
     meta.append(titleRow, desc);
     if (tagRow.childElementCount) meta.appendChild(tagRow);
