@@ -260,3 +260,122 @@ select:focus{ box-shadow: 0 0 0 2px rgba(var(--accent-rgb), .35); }
   .btn{ transition: none; }
   .btn:active{ transform: none; }
 }
+
+/* ===== UI round 2 (0.8.0): Home, Mods, Settings > Install, Skin & Capes, Create dialog ===== */
+
+/* Home */
+/* Last played instance gets a featured row; the rest stay a compact list. */
+.homeInstanceList .homeInstanceCard:first-child{
+  background: var(--rd-raised); border: 1px solid var(--rd-line); border-radius: var(--rd-radius);
+  padding: 18px 20px; margin-bottom: 10px; gap: 18px; grid-template-columns: 64px minmax(0, 1fr) auto;
+}
+.homeInstanceList .homeInstanceCard:first-child .homeInstanceCardIcon{ width: 64px; height: 64px; }
+.homeInstanceList .homeInstanceCard:first-child .homeInstanceCardIcon img{ width: 64px !important; height: 64px !important; }
+.homeInstanceList .homeInstanceCard:first-child strong{ font-size: 20px; letter-spacing: -.01em; }
+.homeInstanceList .homeInstanceCard:first-child .homeCardSub{ font-size: 13px; margin-top: 2px; }
+.homeInstanceList .homeInstanceCard:first-child .btnPrimary{
+  background: var(--accent); color: #04121c; border-color: transparent; min-height: 42px; padding: 0 22px; font-weight: 600;
+}
+.homeInstanceList .homeInstanceCard:first-child .btnPrimary .btnIcon{ background-color: #04121c; }
+.homeInstanceList .homeInstanceCard:nth-child(2){ border-top: 1px solid var(--rd-line); }
+.homeInstanceList .homeInstanceCard:not(:first-child) .btnPrimary{ background: transparent; border-color: transparent; }
+.homeInstanceList .homeInstanceCard:not(:first-child):hover .btnPrimary{ background: var(--rd-raised); border-color: var(--rd-line); }
+
+/* Two small sections share a row while they're empty. */
+.homeSection:has(.homeRecentList > .homeEmpty:only-child){ grid-column: span 1; align-content: start; }
+.homeSection:has(.homeRecentList > .homeEmpty:only-child) .homeSectionBody{
+  border-top: 1px solid var(--rd-line); padding-top: 12px;
+}
+.homeSection:has(.homeRecentList > .homeEmpty:only-child) .homeSectionSub{ display: none; }
+
+/* Discover: same-height cards, two-line descriptions, a real button. */
+.homeDiscoverGrid{ grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+.homeDiscoverCard{
+  border: 1px solid var(--rd-line) !important; border-radius: var(--rd-radius) !important; background: var(--rd-card) !important;
+  padding: 14px !important; align-content: start; grid-template-rows: auto auto auto 1fr; height: 100%;
+}
+.homeDiscoverCard:hover{ border-color: var(--rd-line-strong) !important; background: var(--rd-raised) !important; }
+.homeDiscoverDesc{ display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 2.6em; }
+.homeDiscoverAction{
+  align-self: end; justify-self: start; margin-top: 8px; padding: 5px 10px; border: 1px solid var(--rd-line-strong);
+  border-radius: var(--rd-radius-sm); color: var(--text) !important; font-size: 12px; font-weight: 500;
+}
+.homeDiscoverCard:hover .homeDiscoverAction{ border-color: rgba(var(--accent-rgb), .6); color: var(--accent) !important; }
+/* Instance content list: one list, compact rows */
+.instanceInstalledList{
+  display: block !important; border: 1px solid var(--rd-line); border-radius: var(--rd-radius); background: var(--rd-card); overflow: hidden;
+}
+.instanceInstalledRow{
+  display: grid !important; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 16px;
+  padding: 9px 12px 9px 14px !important; min-height: 0 !important; margin: 0 !important;
+  border: 0 !important; border-radius: 0 !important; background: transparent !important; box-shadow: none !important;
+  border-bottom: 1px solid var(--rd-line) !important;
+}
+.instanceInstalledRow:last-child{ border-bottom: 0 !important; }
+.instanceInstalledRow:hover{ background: var(--rd-hover) !important; }
+.instanceInstalledIdentity{ gap: 12px !important; min-width: 0; align-items: center !important; }
+.instanceInstalledThumb{ width: 36px !important; height: 36px !important; flex: 0 0 36px; border-radius: var(--rd-radius-sm) !important; }
+.instanceInstalledThumb img{ width: 36px !important; height: 36px !important; }
+.instanceInstalledMeta{ display: block !important; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.instanceInstalledTitleRow{ display: flex !important; gap: 8px; align-items: center; margin-bottom: 1px; }
+.instanceInstalledTitleRow strong{ font-size: 14px; font-weight: 600; }
+.instanceInstalledTitleRow .instanceBadge{ font-size: 10.5px; padding: 1px 6px; }
+.instanceInstalledDescription, .instanceInstalledSubline{ display: inline !important; font-size: 12.5px !important; color: var(--rd-text-2) !important; }
+.instanceInstalledDescription:not(:empty) + .instanceInstalledSubline::before{ content: "  ·  "; white-space: pre; }
+.instanceInstalledActions{ gap: 4px !important; flex-wrap: nowrap !important; }
+.instanceInstalledActions > .btn{
+  min-height: 30px; padding: 0 10px; font-size: 12.5px; background: transparent; border-color: var(--rd-line-strong);
+}
+.instanceInstalledActions .iconBtn{ width: 30px; height: 30px; background: transparent; border-color: transparent; }
+.instanceInstalledActions .iconBtn:hover{ background: var(--rd-raised); border-color: var(--rd-line); }
+/* Settings > Install */
+.settingsGroup{ margin-top: 22px; }
+.settingsGroup:first-of-type{ margin-top: 6px; }
+.settingsGroupTitle{ margin: 0 0 4px; padding: 0 4px; font-size: 13px; font-weight: 600; color: var(--rd-text-2); letter-spacing: 0; }
+.settingsGroup .setRow{ border-bottom: 1px solid var(--rd-line); }
+.settingsGroup .setRow:last-child{ border-bottom: 0; }
+.settingsActions{ gap: 8px; flex-wrap: nowrap; justify-content: flex-end; }
+.settingsActions .btn{ white-space: nowrap; }
+.settingsNote{ margin: 2px 4px 8px; padding: 10px 12px; border-radius: var(--rd-radius-sm); background: rgba(var(--accent-rgb), .08); color: var(--text) !important; }
+/* Skin & Capes: same section style as Home and Settings */
+.capeChooser{ border-top: 0; padding-top: 0; display: grid; gap: 34px; }
+.capeStripLabel{ display: none; }
+.capeSection{ border: 0; border-radius: 0; background: transparent; padding: 0; position: relative; }
+.capeSectionHeading{ font-size: 17px; font-weight: 600; text-transform: none; letter-spacing: -.005em; }
+.capeSectionHeading ~ .capeSectionHeading{ font-size: 14px; margin-top: 22px; color: var(--text); }
+.capeSectionSub{ margin-top: 3px; color: var(--rd-text-2); opacity: 1; font-size: 13px; }
+.capeSection > .row{ position: absolute; top: -4px; right: 0; margin: 0 !important; }
+.capeSection > .row .btn{ min-height: 32px; }
+.capeGrid{ grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-top: 14px; }
+.capeTile{ border-radius: var(--rd-radius); border-color: var(--rd-line); background: var(--rd-card); overflow: hidden; }
+.capeTile:hover{ border-color: var(--rd-line-strong); }
+.capeTile.active{ border-color: rgba(var(--accent-rgb), .9); box-shadow: 0 0 0 1px rgba(var(--accent-rgb), .9) inset; }
+.capeTilePreview{ border-bottom-color: var(--rd-line); background: rgba(0,0,0,.18); }
+.capeTileGhost{ border-width: 1px; border-color: var(--rd-line-strong); border-radius: 4px; width: 52px; height: 100px; }
+.capeTileFooter{ padding: 9px 12px; font-size: 13.5px; }
+.capeSection .setHelp:not(.capeSectionSub){ margin-top: 12px; padding: 12px 14px; border: 1px solid var(--rd-line); border-radius: var(--rd-radius); color: var(--rd-text-2); }
+/* Create dialog */
+.modalBody > .tabs:has(> .tab:only-child){ display: none; }
+.createFlowHeader{ border: 0; border-radius: 0; background: none; padding: 2px 0 0; align-items: center; }
+.createFlowHeader .libraryEyebrow{ font-size: 12px; color: var(--rd-text-2); letter-spacing: .02em; }
+.createFlowTitleRow h3{ font-size: 22px; font-weight: 600; letter-spacing: -.01em; margin: 2px 0 0; }
+.createFlowDescription{ margin-top: 4px; font-size: 13px; color: var(--rd-text-2); }
+#btnCreateFlowBack{ background: transparent; border-color: transparent; color: var(--rd-text-2); }
+#btnCreateFlowBack:hover{ background: rgba(255,255,255,.06); color: var(--text); }
+#createSourceField > label{ font-size: 12px; color: var(--rd-text-2); }
+.sourceTabsModern{ display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; border: 1px solid var(--rd-line); border-radius: 10px; background: rgba(0,0,0,.22); width: max-content; max-width: 100%; }
+.sourceTabsModern .btn{ min-width: 0; min-height: 32px; padding: 6px 14px; border: 0; border-radius: 7px; background: transparent; box-shadow: none; color: var(--rd-text-2); font-size: 13.5px; }
+.sourceTabsModern .btn:hover{ background: rgba(255,255,255,.06); color: var(--text); }
+.sourceTabsModern .btn.btnPrimary{ background: rgba(var(--accent-rgb), .18); color: var(--text); }
+.createPanelShell{ background: none; border: 0; border-top: 1px solid var(--rd-line); border-radius: 0; padding: 16px 0 0; }
+.createFlowIntroHeader h3{ font-size: 22px; font-weight: 600; letter-spacing: -.01em; }
+.createFlowIntroHeader p{ color: var(--rd-text-2); font-size: 13px; }
+.createEntryCard{ background: var(--rd-card); border-color: var(--rd-line); border-radius: var(--rd-radius); box-shadow: none; }
+.createEntryCard:hover{ border-color: rgba(var(--accent-rgb), .7); }
+.createEntryIcon{ background: rgba(255,255,255,.05) !important; border: 0 !important; box-shadow: none !important; border-radius: 8px; }
+.createEntryText strong{ font-weight: 600; font-size: 15px; }
+.createEntryText span{ color: var(--rd-text-2); }
+.createFlowIntroNote{ display: none; }
+.modal:has(#createFlowIntro:not([style*="none"])){ height: auto; }
+.modal:has(#createFlowIntro:not([style*="none"])) .modalBody{ flex: 0 0 auto; padding-bottom: 22px; }
+.modal:has(#createFlowIntro:not([style*="none"])){ margin-block: auto; }
