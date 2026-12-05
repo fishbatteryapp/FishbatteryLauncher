@@ -2,7 +2,7 @@
 
 Fishbattery Launcher is a Tauri-based Minecraft launcher focused on performance presets, modpack install flows, and Fishbattery account/cloud features.
 
-Current app version: `0.7.0`.
+Current app version: `0.8.0`.
 
 ## What It Does
 
