@@ -1,5 +1,50 @@
 # Changelog
 
+## v0.8.0 - 2026-12-05
+
+The redesign, macOS and Linux builds, Prism imports, shared capes and safer cloud sync. Everything from the 0.8.0 betas is included; the changes since v0.8.0-beta.2 are listed first in each section.
+
+### Added
+- Minecraft 26.x: the in-game Fishbattery cape works there too, with Cape Bridge 1.5.0.
+- **Send feedback** in the sidebar: report a bug or suggest an idea straight from the launcher, signed in or anonymously.
+- **Interface scale** in **Settings → Window**: Auto sizes the launcher to your window, or pick a fixed 90–150%.
+- Import instances from Prism Launcher, alongside Modrinth App and CurseForge. Launcher folders are also found on macOS and Linux.
+- Shared capes: other Fishbattery players see your launcher cape in-game, and you see theirs (Fabric and Quilt, Minecraft 1.20+). Turn sharing off in **Skin & Capes**.
+- Referral capes: invite friends from your account page on fishbattery.app to unlock capes.
+- Sign in to your Fishbattery account with Google.
+- A **Versions** dialog for cloud-synced worlds, to download or restore an earlier upload.
+- Download progress, with game files downloaded in parallel.
+- Anonymous usage statistics (app opens, launches, installs; no personal data) with an opt-out in **Settings → General → Privacy**.
+- macOS and Linux builds.
+
+### Changed
+- A new look throughout, matching fishbattery.app: calmer colours, a light blue accent, the Figtree font and fewer boxes. Every page has the same header; the library, instance pages, content browser, Multiplayer and Settings were reorganised so related controls sit together.
+- Cloud sync merges instances from all your devices instead of replacing the list, and a deleted instance stays deleted on your other devices. A new device takes your cloud settings on its first sync. **Ask every time** is gone from the conflict policy, since nothing is dropped any more.
+- World auto-sync only uploads a world that changed on this device. If it changed on two devices, nothing is overwritten and the launcher tells you which world needs a choice.
+- Default memory is no longer synced between devices.
+- Imports and modpack installs run in the background, so the launcher stays usable.
+- Mod names and icons load much faster: mods are recognised by file hash.
+- The sign-in dialog offers Google and email only.
+- Each instance keeps its own game log.
+- The profile summary shows real playtime and data; the synthetic benchmark was removed.
+- Faster startup.
+- Microsoft/Minecraft account tokens are stored in the OS credential store instead of a file. Fishbattery sign-in uses short-lived tokens that refresh automatically.
+- CurseForge is reached through the Fishbattery API, so no API key ships in the app.
+- The **Beta** update channel delivers beta builds.
+
+### Fixed
+- Instances could disappear after syncing two devices, and auto-sync could replace newer world progress with an older copy.
+- Skin & Capes said "Minecraft session expired" a day after the last launch; the session now refreshes automatically.
+- Cloud sync could fail with "Account API returned 429".
+- The Install button went off-screen after picking a modpack at larger interface scales.
+- Modrinth App imports showed "unknown | vanilla" with the Modrinth App's newer database.
+- Saved skin cards were uneven and the active skin preview was cut off.
+- On smaller windows the top bar wrapped and covered the page, and library cards squeezed names to one letter per line. The window can no longer shrink below 960×600.
+- Cloud world sync is safe against data loss, and pulling sync state works correctly.
+- Downloads are checked against their published hashes and written atomically.
+- A crash ("renderCompatibilityState is not defined") after a Cape Bridge-only update.
+- The launcher only installs the Cape Bridge jar built for the instance's exact Minecraft version and loader.
+
 ## v0.8.0-beta.2 - 2026-12-04
 
 Beta release. Install it from the GitHub release page, or update from v0.8.0-beta.1 on the **Beta** update channel.
