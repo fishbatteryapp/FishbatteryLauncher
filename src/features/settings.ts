@@ -726,8 +726,6 @@ export function renderSettingsPanels() {
   }
 
   // Install (updater)
-  clearPanel(settingsPanelInstall);
-  settingsPanelInstall.appendChild(makeH3("Install"));
   {
     const { row: channelRow } = makeRow(
       "Update channel",
@@ -749,7 +747,6 @@ export function renderSettingsPanels() {
         })
     );
     channelRow.appendChild(channelSelect);
-    settingsPanelInstall.appendChild(channelRow);
 
     const { row: syncEnableRow } = makeRow(
       "Cloud sync",
@@ -771,7 +768,6 @@ export function renderSettingsPanels() {
     syncEnableWrap.appendChild(syncEnableLabel);
     syncEnableWrap.appendChild(syncEnableSwitch);
     syncEnableRow.appendChild(syncEnableWrap);
-    settingsPanelInstall.appendChild(syncEnableRow);
 
     const { row: syncAutoRow } = makeRow(
       "Background sync",
@@ -793,14 +789,11 @@ export function renderSettingsPanels() {
     syncAutoWrap.appendChild(syncAutoLabel);
     syncAutoWrap.appendChild(syncAutoSwitch);
     syncAutoRow.appendChild(syncAutoWrap);
-    settingsPanelInstall.appendChild(syncAutoRow);
 
     const { row: policyRow } = makeRow(
       "Conflict policy",
       "Sync keeps instances from all your devices. When the same instance or your settings changed on two devices, this picks which copy to keep."
     );
-    policyRow.style.flexDirection = "column";
-    policyRow.style.alignItems = "stretch";
     const policySelect = makeSelect(
       [
         { value: "newer-wins", label: "Newer wins" },
@@ -816,48 +809,19 @@ export function renderSettingsPanels() {
       }
     );
     policyRow.appendChild(policySelect);
+    let signInHint: HTMLElement | null = null;
     if (!state.launcherAccount?.activeAccountId) {
-      const signInHint = document.createElement("div");
-      signInHint.className = "setHelp";
-      signInHint.style.marginTop = "6px";
+      signInHint = document.createElement("div");
+      signInHint.className = "setHelp settingsNote";
       signInHint.textContent = "Sign in to your Fishbattery account from the top-right account menu to enable cloud sync.";
-      policyRow.appendChild(signInHint);
     }
-    settingsPanelInstall.appendChild(policyRow);
 
-    const v = document.createElement("div");
-    v.className = "muted";
-    v.style.fontSize = "13px";
-    v.style.marginBottom = "10px";
-    v.textContent = `Current version: v${uiState.updaterState.currentVersion}`;
-    settingsPanelInstall.appendChild(v);
-
-    const status = document.createElement("div");
-    status.className = "muted";
-    status.style.fontSize = "13px";
-    status.style.marginBottom = "12px";
-    status.style.whiteSpace = "pre-line";
-    status.textContent = `${updaterStatusText(uiState.updaterState)}\n${cloudSyncStatusText(uiState.cloudSyncState)}`;
-    settingsPanelInstall.appendChild(status);
-
-    const syncMeta = document.createElement("div");
-    syncMeta.className = "muted";
-    syncMeta.style.fontSize = "12px";
-    syncMeta.style.marginBottom = "10px";
     const lastSyncText = uiState.cloudSyncState.lastSyncedAt
       ? new Date(uiState.cloudSyncState.lastSyncedAt).toLocaleString()
       : "never";
-    syncMeta.textContent = `Last synced: ${lastSyncText}`;
-    settingsPanelInstall.appendChild(syncMeta);
-
-    const syncPriorityMeta = document.createElement("div");
-    syncPriorityMeta.className = "muted";
-    syncPriorityMeta.style.fontSize = "12px";
-    syncPriorityMeta.style.marginBottom = "10px";
-    syncPriorityMeta.textContent = hasPremium()
-      ? "Cloud sync priority: Premium • up to 10 synced worlds • 40 GB total storage"
-      : "Cloud sync priority: Standard (Premium includes up to 10 synced worlds and 40 GB total storage)";
-    settingsPanelInstall.appendChild(syncPriorityMeta);
+    const syncPlanText = hasPremium()
+      ? "Premium: up to 10 synced worlds and 40 GB of storage"
+      : "Premium includes up to 10 synced worlds and 40 GB of storage";
 
     const worldSyncCard = document.createElement("div");
     worldSyncCard.className = "setRow";
@@ -869,14 +833,11 @@ export function renderSettingsPanels() {
     worldSyncHeader.className = "row";
     worldSyncHeader.style.justifyContent = "space-between";
     worldSyncHeader.style.alignItems = "center";
-    const worldSyncTitle = document.createElement("div");
-    worldSyncTitle.className = "setLabel";
-    worldSyncTitle.textContent = "World sync storage";
     const worldSyncPlan = document.createElement("div");
     worldSyncPlan.className = "muted";
     worldSyncPlan.style.fontSize = "12px";
     worldSyncPlan.textContent = `Plan: ${uiState.cloudWorldSyncState.summary.planLabel}`;
-    worldSyncHeader.append(worldSyncTitle, worldSyncPlan);
+    worldSyncHeader.append(worldSyncPlan);
     worldSyncCard.appendChild(worldSyncHeader);
 
     const worldSyncCopy = document.createElement("div");
@@ -949,12 +910,6 @@ export function renderSettingsPanels() {
       }
     }
 
-    settingsPanelInstall.appendChild(worldSyncCard);
-
-    const actions = document.createElement("div");
-    actions.className = "row";
-    actions.style.justifyContent = "flex-start";
-    actions.style.gap = "8px";
 
     const btnCheck = document.createElement("button");
     btnCheck.id = "settingsInstallCheckUpdatesBtn";
@@ -999,9 +954,6 @@ export function renderSettingsPanels() {
       void backend.updaterInstall();
     };
 
-    actions.appendChild(btnCheck);
-    actions.appendChild(btnDownload);
-    actions.appendChild(btnInstall);
     const btnSyncNow = document.createElement("button");
     btnSyncNow.id = "settingsInstallSyncNowBtn";
     btnSyncNow.className = "btn";
@@ -1012,12 +964,9 @@ export function renderSettingsPanels() {
         await runCloudSync(true);
         renderSettingsPanels();
       });
-    actions.appendChild(btnSyncNow);
-    settingsPanelInstall.appendChild(actions);
 
     const preflightCard = document.createElement("div");
     preflightCard.className = "setRow";
-    preflightCard.style.marginTop = "10px";
 
     const preLeft = document.createElement("div");
     preLeft.style.display = "flex";
@@ -1059,7 +1008,7 @@ export function renderSettingsPanels() {
     preActions.appendChild(btnRunPreflight);
     preflightCard.appendChild(preLeft);
     preflightCard.appendChild(preActions);
-    settingsPanelInstall.appendChild(preflightCard);
+    const preflightIssueRows: HTMLElement[] = [];
 
     if (uiState.preflightState?.checks?.length) {
       for (const c of uiState.preflightState.checks) {
@@ -1089,15 +1038,9 @@ export function renderSettingsPanels() {
         }
 
         row.appendChild(left);
-        settingsPanelInstall.appendChild(row);
+        preflightIssueRows.push(row);
       }
     }
-
-    const diagWrap = document.createElement("div");
-    diagWrap.className = "row";
-    diagWrap.style.justifyContent = "flex-start";
-    diagWrap.style.gap = "8px";
-    diagWrap.style.marginTop = "10px";
 
     const btnDiagnostics = document.createElement("button");
     btnDiagnostics.id = "settingsInstallExportDiagnosticsBtn";
@@ -1111,14 +1054,6 @@ export function renderSettingsPanels() {
         alert(`Diagnostics exported:\n${res.path}`);
       });
 
-    diagWrap.appendChild(btnDiagnostics);
-    settingsPanelInstall.appendChild(diagWrap);
-
-    const lockWrap = document.createElement("div");
-    lockWrap.className = "row";
-    lockWrap.style.justifyContent = "flex-start";
-    lockWrap.style.gap = "8px";
-    lockWrap.style.marginTop = "8px";
 
     const btnGenLock = document.createElement("button");
     btnGenLock.id = "settingsInstallRefreshLockBtn";
@@ -1162,9 +1097,66 @@ export function renderSettingsPanels() {
         alert(`Lockfile drift detected (${drift.issues.length}):\n${summary}`);
       });
 
-    lockWrap.appendChild(btnGenLock);
-    lockWrap.appendChild(btnCheckLock);
-    settingsPanelInstall.appendChild(lockWrap);
+
+    // Grouped by topic, with each button on the row it belongs to.
+    const group = (title: string, ...children: (HTMLElement | null)[]) => {
+      const section = document.createElement("section");
+      section.className = "settingsGroup";
+      const heading = document.createElement("h4");
+      heading.className = "settingsGroupTitle";
+      heading.textContent = title;
+      section.append(heading, ...children.filter((c): c is HTMLElement => !!c));
+      return section;
+    };
+    const actionRow = (label: string, help: string, ...buttons: HTMLElement[]) => {
+      const { row } = makeRow(label, help);
+      const actions = document.createElement("div");
+      actions.className = "row settingsActions";
+      actions.append(...buttons);
+      row.appendChild(actions);
+      return row;
+    };
+
+    clearPanel(settingsPanelInstall);
+    settingsPanelInstall.append(
+      makeH3("Install"),
+      group(
+        "Updates",
+        channelRow,
+        actionRow(
+          `Version ${uiState.updaterState.currentVersion}`,
+          updaterStatusText(uiState.updaterState),
+          btnCheck,
+          btnDownload,
+          btnInstall
+        )
+      ),
+      group(
+        "Cloud sync",
+        signInHint,
+        syncEnableRow,
+        syncAutoRow,
+        policyRow,
+        actionRow(
+          `Last synced: ${lastSyncText}`,
+          [cloudSyncStatusText(uiState.cloudSyncState), syncPlanText].filter(Boolean).join(" · "),
+          btnSyncNow
+        )
+      ),
+      group("World sync storage", worldSyncCard),
+      group(
+        "Troubleshooting",
+        preflightCard,
+        ...preflightIssueRows,
+        actionRow("Diagnostics", "A zip with logs and settings to attach to a bug report.", btnDiagnostics),
+        actionRow(
+          "Mod lockfile",
+          "Records the exact mod files of the selected instance, to spot changes later.",
+          btnGenLock,
+          btnCheckLock
+        )
+      )
+    );
   }
 
   // Window
