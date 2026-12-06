@@ -1415,6 +1415,23 @@ async fn fetch_remote_selected_cape_id(app: &tauri::AppHandle) -> AppResult<Opti
     Ok(selected)
 }
 
+/// Start of the error returned when the Fishbattery API refuses a launcher cape choice.
+const CAPE_SELECTION_REFUSED_PREFIX: &str = "Could not equip this Fishbattery cape";
+
+fn cape_selection_refused_message(status: u16, body: &str) -> String {
+    let detail = serde_json::from_str::<serde_json::Value>(body)
+        .ok()
+        .and_then(|v| v.get("message").and_then(|m| m.as_str()).map(str::to_string))
+        .unwrap_or_else(|| body.trim().to_string());
+    let detail = match (status, detail.trim()) {
+        (401, _) => "your Fishbattery sign-in has expired. Sign in again and retry.".to_string(),
+        (429, _) => "the Fishbattery server is busy. Try again in a minute.".to_string(),
+        (_, "") => format!("the server answered {status}."),
+        (_, text) => format!("{text} ({status})."),
+    };
+    format!("{CAPE_SELECTION_REFUSED_PREFIX}: {detail}")
+}
+
 async fn persist_remote_selected_cape_id(
     app: &tauri::AppHandle,
     cape_id: Option<&str>,
@@ -1442,19 +1459,12 @@ async fn persist_remote_selected_cape_id(
         .map_err(into_error)?;
     let status = res.status();
     let text = res.text().await.map_err(into_error)?;
-    if status.as_u16() == 404 {
+    // A 404 from an API without this route is ignored; one about the cape itself is a refusal.
+    if status.as_u16() == 404 && !text.contains("cape not found") {
         return Err("selected endpoint unsupported".to_string());
     }
     if !status.is_success() {
-        return Err(format!(
-            "Fishbattery cape API returned {}: {}",
-            status.as_u16(),
-            if text.trim().is_empty() {
-                "Unknown error".to_string()
-            } else {
-                text.trim().to_string()
-            }
-        ));
+        return Err(cape_selection_refused_message(status.as_u16(), &text));
     }
     let payload = serde_json::from_str::<serde_json::Value>(&text).map_err(into_error)?;
     Ok(payload
@@ -1622,10 +1632,14 @@ pub async fn capes_set_local_selection(
     {
         None
     } else {
-        persist_remote_selected_cape_id(&app, normalized.as_deref())
-            .await
-            .ok()
-            .flatten()
+        // The server's choice is what other players (and the next read) see. If it refuses
+        // the cape, say so: keeping it only locally made the old cape come back on the next
+        // refresh. Without a connection or sign-in the choice stays local, as before.
+        match persist_remote_selected_cape_id(&app, normalized.as_deref()).await {
+            Ok(selected) => selected,
+            Err(err) if err.starts_with(CAPE_SELECTION_REFUSED_PREFIX) => return Err(err),
+            Err(_) => None,
+        }
     };
     let effective = remote_selected.or(normalized.clone());
     if let Some(ref chosen) = effective {
@@ -2149,6 +2163,51 @@ pub async fn capes_list_official(
     Ok(profile_to_cape_state(&client, &account, &profile).await)
 }
 
+/// Equips (or with `None` removes) an official cape with one Minecraft token. Returns the
+/// HTTP status and body.
+async fn send_official_cape_change(
+    client: &reqwest::Client,
+    token: &str,
+    cape_id: Option<&str>,
+) -> AppResult<(u16, String)> {
+    let endpoint = "https://api.minecraftservices.com/minecraft/profile/capes/active";
+    let auth = format!("Bearer {token}");
+    let res = match cape_id {
+        Some(chosen) => {
+            let payload = serde_json::json!({ "capeId": chosen });
+            let mut res = client
+                .put(endpoint)
+                .header(reqwest::header::AUTHORIZATION, &auth)
+                .header("User-Agent", crate::LAUNCHER_USER_AGENT)
+                .json(&payload)
+                .send()
+                .await
+                .map_err(into_error)?;
+            if matches!(res.status().as_u16(), 404 | 405) {
+                res = client
+                    .post(endpoint)
+                    .header(reqwest::header::AUTHORIZATION, &auth)
+                    .header("User-Agent", crate::LAUNCHER_USER_AGENT)
+                    .json(&payload)
+                    .send()
+                    .await
+                    .map_err(into_error)?;
+            }
+            res
+        }
+        None => client
+            .delete(endpoint)
+            .header(reqwest::header::AUTHORIZATION, &auth)
+            .header("User-Agent", crate::LAUNCHER_USER_AGENT)
+            .send()
+            .await
+            .map_err(into_error)?,
+    };
+    let status = res.status().as_u16();
+    let text = res.text().await.unwrap_or_default();
+    Ok((status, text))
+}
+
 #[command]
 pub async fn capes_set_official_active(
     app: tauri::AppHandle,
@@ -2159,64 +2218,51 @@ pub async fn capes_set_official_active(
     if normalized.is_empty() {
         return Err("capes_set_official_active: accountId missing".to_string());
     }
-    let account = account_with_fresh_token(&app, &normalized).await?;
-    let token = account_minecraft_token(&account)?;
+    let chosen = cape_id.map(|raw| raw.trim().to_string()).filter(|id| !id.is_empty());
+    let mut account = account_with_fresh_token(&app, &normalized).await?;
     let client = reqwest::Client::new();
-    let endpoint = "https://api.minecraftservices.com/minecraft/profile/capes/active";
 
-    let response = if let Some(raw) = cape_id {
-        let chosen = raw.trim().to_string();
-        let payload = serde_json::json!({ "capeId": chosen });
-        let mut res = client
-            .put(endpoint)
-            .header(reqwest::header::AUTHORIZATION, format!("Bearer {token}"))
-            .header("User-Agent", crate::LAUNCHER_USER_AGENT)
-            .json(&payload)
-            .send()
-            .await
-            .map_err(into_error)?;
-        if !res.status().is_success()
-            && (res.status().as_u16() == 404 || res.status().as_u16() == 405)
-        {
-            res = client
-                .post(endpoint)
-                .header(reqwest::header::AUTHORIZATION, format!("Bearer {token}"))
-                .header("User-Agent", crate::LAUNCHER_USER_AGENT)
-                .json(&payload)
-                .send()
-                .await
-                .map_err(into_error)?;
-        }
-        res
-    } else {
-        client
-            .delete(endpoint)
-            .header(reqwest::header::AUTHORIZATION, format!("Bearer {token}"))
-            .header("User-Agent", crate::LAUNCHER_USER_AGENT)
-            .send()
-            .await
-            .map_err(into_error)?
-    };
+    let mut token = account_minecraft_token(&account)?;
+    let (mut status, mut text) = send_official_cape_change(&client, &token, chosen.as_deref()).await?;
+    if status == 401 {
+        // The saved token was rejected even though it didn't look expired: refresh once and retry.
+        let _guard = session_refresh_lock().lock().await;
+        account = refresh_account_session(&app, &normalized).await.map_err(|err| {
+            format!("Minecraft session expired and could not be refreshed ({err}). Re-add this account in the launcher.")
+        })?;
+        token = account_minecraft_token(&account)?;
+        (status, text) = send_official_cape_change(&client, &token, chosen.as_deref()).await?;
+    }
 
-    if !response.status().is_success() {
-        let status = response.status();
-        let text = response.text().await.unwrap_or_default();
-        if status.as_u16() == 401 || status.as_u16() == 403 {
+    if !(200..300).contains(&status) {
+        if status == 401 || status == 403 {
             return Err(minecraft_session_error_for_action("update official cape"));
         }
         return Err(format!(
             "Could not update official cape ({}): {}",
-            status.as_u16(),
-            if text.trim().is_empty() {
-                "Unknown error"
-            } else {
-                text.trim()
-            }
+            status,
+            if text.trim().is_empty() { "Unknown error" } else { text.trim() }
         ));
     }
 
-    let profile = fetch_minecraft_profile(&client, &account).await?;
+    // Minecraft answers with the updated profile. Use it: reading the profile again right
+    // away can still return the previous cape, which made the choice look like it didn't stick.
+    let profile = match official_profile_from_change_response(&text) {
+        Some(profile) => profile,
+        None => fetch_minecraft_profile(&client, &account).await?,
+    };
     Ok(profile_to_cape_state(&client, &account, &profile).await)
+}
+
+/// The profile in a cape or skin change response, when it is one (it has an id and a capes list).
+fn official_profile_from_change_response(text: &str) -> Option<serde_json::Value> {
+    let value = serde_json::from_str::<serde_json::Value>(text).ok()?;
+    let has_id = value.get("id").and_then(|v| v.as_str()).map(|v| !v.trim().is_empty()).unwrap_or(false);
+    if has_id && value.get("capes").map(|v| v.is_array()).unwrap_or(false) {
+        Some(value)
+    } else {
+        None
+    }
 }
 
 #[command]
@@ -2567,6 +2613,27 @@ mod shared_cape_tests {
         let payload = base64::engine::general_purpose::URL_SAFE_NO_PAD
             .encode(serde_json::json!({ "exp": exp, "sub": "x" }).to_string());
         format!("eyJhbGciOiJIUzI1NiJ9.{payload}.sig")
+    }
+
+    #[test]
+    fn refused_cape_choice_explains_why() {
+        let msg = cape_selection_refused_message(403, r#"{"message":"Invite friends to unlock this cape"}"#);
+        assert_eq!(msg, "Could not equip this Fishbattery cape: Invite friends to unlock this cape (403).");
+        assert!(msg.starts_with(CAPE_SELECTION_REFUSED_PREFIX));
+        assert!(cape_selection_refused_message(401, "").contains("Sign in again"));
+        assert!(cape_selection_refused_message(429, "slow down").contains("busy"));
+        assert!(cape_selection_refused_message(500, "").ends_with("the server answered 500."));
+    }
+
+    #[test]
+    fn cape_change_response_is_used_as_the_new_profile() {
+        let profile = official_profile_from_change_response(
+            r#"{"id":"abc","name":"Fish","skins":[],"capes":[{"id":"c1","state":"ACTIVE","url":"u","alias":"Migrator"}]}"#,
+        )
+        .expect("profile");
+        assert_eq!(profile["capes"][0]["state"], "ACTIVE");
+        assert!(official_profile_from_change_response("").is_none());
+        assert!(official_profile_from_change_response(r#"{"errorMessage":"nope"}"#).is_none());
     }
 
     #[test]
