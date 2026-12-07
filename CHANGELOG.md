@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.8.1 - 2026-12-06
+
+### Fixed
+- Equipping a Fishbattery cape that the server refuses now shows the reason, instead of quietly switching back to the previous cape.
+- Equipping or removing a Minecraft cape retries once with a refreshed sign-in when the Microsoft session has expired.
+
 ## v0.8.0 - 2026-12-05
 
 The redesign, macOS and Linux builds, Prism imports, shared capes and safer cloud sync. Everything from the 0.8.0 betas is included; the changes since v0.8.0-beta.2 are listed first in each section.
