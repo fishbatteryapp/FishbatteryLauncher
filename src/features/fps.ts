@@ -251,9 +251,9 @@ export async function decoratePackEstimates(container: HTMLElement) {
 
 export function fpsRecordingSupported(inst: any) {
   const loader = String(inst?.loader || "").toLowerCase();
-  if (loader !== "fabric" && loader !== "quilt") return false;
+  if (!["fabric", "quilt", "neoforge", "forge"].includes(loader)) return false;
   const [major, minor] = String(inst?.mcVersion || "").split(".").map((x) => Number(x) || 0);
-  return (major === 1 && minor >= 20) || major >= 26;
+  return (major === 1 && minor >= 16) || major >= 26;
 }
 
 function sameDay(a: Date, b: Date) {
@@ -320,7 +320,7 @@ export async function renderPerformanceTab(root: HTMLElement, inst: any, isCurre
   const lead = el("strong", undefined, "Your FPS in this instance.");
   p.append(lead, " Recorded while you play, with the game window in front and no menu open.");
   if (!fpsRecordingSupported(inst)) {
-    p.append(" FPS is recorded in Fabric and Quilt instances for Minecraft 1.20 and newer.");
+    p.append(" FPS is recorded in Fabric, Quilt, NeoForge and Forge instances for Minecraft 1.16 and newer.");
   }
   intro.appendChild(p);
   root.appendChild(intro);
