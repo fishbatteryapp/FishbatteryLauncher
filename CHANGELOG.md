@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- Home fits the window without scrolling, at any window size. Recently played shows as many instances as fit, and the other sections keep to one row.
+- Recent worlds & servers are now three equal tiles that say whether it's a singleplayer world or a server. Discover modpacks uses the same tiles.
+
 ## v0.8.1 - 2026-12-06
 
 ### Fixed

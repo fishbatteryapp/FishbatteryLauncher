@@ -1257,19 +1257,6 @@ body{
   aspect-ratio: 16 / 8.25;
 }
 
-.homeDiscoverDesc{
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-.homeDiscoverAction{
-  color: var(--accent);
-  font-size: 12px;
-  font-weight: 600;
-}
-
 .libraryEyebrow{
   display: inline-flex;
   align-items: center;
