@@ -8,6 +8,11 @@
 - FPS estimates in the Modrinth and CurseForge modpack browsers: "About 70–95 FPS on your PC · from 18 players", from players who share their FPS. Needs a PC test.
 - Share FPS from modpacks: off until you turn it on. Sends a modpack's average FPS with your graphics card, PC score and video settings; no account, IP address or world names are stored.
 
+### Fixed
+- Your Fishbattery cape shows on the character preview again. The preview pointed at a file the launcher window isn't allowed to load.
+- Your Fishbattery cape shows in-game when it was chosen on another device or on the website: the launcher now downloads it before launching instead of starting without it. The launch log says why when there's no cape.
+- Capes show in-game on Minecraft 1.20 and 1.20.1 (with Cape Bridge 1.6.0).
+
 ### Changed
 - The first-start screen is now "Before you play" and asks about FPS sharing and advertising cookies, both off until you turn them on. Players who already answered the cookie question see it once for FPS sharing.
 

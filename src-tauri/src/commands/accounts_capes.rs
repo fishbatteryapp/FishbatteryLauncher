@@ -1323,14 +1323,20 @@ fn decode_data_url_to_bytes(raw: &str) -> Option<Vec<u8>> {
     STANDARD.decode(b64).ok()
 }
 
+const PNG_SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
+
+fn is_png(bytes: &[u8]) -> bool {
+    bytes.len() > PNG_SIGNATURE.len() && bytes[..PNG_SIGNATURE.len()] == PNG_SIGNATURE
+}
+
 async fn ensure_cached_cape_file(item: &LocalCapeItem) -> Option<PathBuf> {
     let full_path = PathBuf::from(item.full_path.trim());
     if full_path.is_file() {
-        if let Ok(meta) = fs::metadata(&full_path) {
-            if meta.len() > 0 {
-                return Some(full_path);
-            }
+        // A cached file that isn't a PNG (an error page saved by an older version) is replaced.
+        if fs::read(&full_path).map(|b| is_png(&b)).unwrap_or(false) {
+            return Some(full_path);
         }
+        let _ = fs::remove_file(&full_path);
     }
     if let Some(parent) = full_path.parent() {
         let _ = fs::create_dir_all(parent);
@@ -1348,7 +1354,7 @@ async fn ensure_cached_cape_file(item: &LocalCapeItem) -> Option<PathBuf> {
             {
                 if res.status().is_success() {
                     if let Ok(buf) = res.bytes().await {
-                        if !buf.is_empty() {
+                        if is_png(&buf) {
                             bytes = Some(buf.to_vec());
                         }
                     }
@@ -1360,7 +1366,8 @@ async fn ensure_cached_cape_file(item: &LocalCapeItem) -> Option<PathBuf> {
         bytes = item
             .file_data_url
             .as_deref()
-            .and_then(decode_data_url_to_bytes);
+            .and_then(decode_data_url_to_bytes)
+            .filter(|b| is_png(b));
     }
     let data = bytes?;
     if fs::write(&full_path, data).is_ok() {
@@ -1550,6 +1557,52 @@ pub async fn capes_list_local(app: tauri::AppHandle) -> AppResult<LocalCapeCatal
     }
     let _ = write_capes_catalog_cache(&app, &catalog);
     Ok(catalog)
+}
+
+/// The catalog entry for a cape: from the cached catalog, or fetched when it isn't there.
+async fn catalog_item(app: &tauri::AppHandle, cape_id: &str) -> Option<LocalCapeItem> {
+    if let Ok(cached) = read_capes_catalog_cache(app) {
+        if let Some(item) = find_cape_by_id(&cached, cape_id) {
+            return Some(item.clone());
+        }
+    }
+    let catalog = capes_list_local(app.clone()).await.ok()?;
+    find_cape_by_id(&catalog, cape_id).cloned()
+}
+
+/// The selected Fishbattery cape's file for a launch, downloaded first when it isn't cached yet
+/// (a cape chosen on another device or on the website has never been downloaded here).
+/// Err says why there is no cape, for the launch log.
+pub async fn selected_cape_file_for_launch(app: &tauri::AppHandle, account_id: &str) -> Result<PathBuf, String> {
+    let db = read_selection_db(app).map_err(|e| format!("could not read the cape selection ({e})"))?;
+    let Some(cape_id) = db.by_account_id.get(account_id).cloned().flatten() else {
+        return Err("no Fishbattery cape selected for this account".to_string());
+    };
+    let item = catalog_item(app, &cape_id)
+        .await
+        .ok_or_else(|| format!("cape {cape_id} is not in the cape catalog"))?;
+    if !can_use_cape_tier(app, &item.tier) {
+        return Err(format!("cape {cape_id} needs a {} account", item.tier));
+    }
+    ensure_cached_cape_file(&item)
+        .await
+        .ok_or_else(|| format!("could not download cape {cape_id}"))
+}
+
+/// The cape's texture as a data URL, for the 3D previews (the webview can't load local files).
+#[command]
+pub async fn capes_local_texture(app: tauri::AppHandle, cape_id: String) -> AppResult<Option<String>> {
+    let Some(item) = catalog_item(&app, cape_id.trim()).await else {
+        return Ok(None);
+    };
+    if let Some(data_url) = item.file_data_url.as_deref().filter(|v| v.starts_with("data:image/")) {
+        return Ok(Some(data_url.to_string()));
+    }
+    let Some(path) = ensure_cached_cape_file(&item).await else {
+        return Ok(None);
+    };
+    let bytes = fs::read(&path).map_err(into_error)?;
+    Ok(Some(format!("data:image/png;base64,{}", STANDARD.encode(bytes))))
 }
 
 #[command]

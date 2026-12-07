@@ -81,6 +81,7 @@ fn main() {
       commands::accounts_capes::accounts_remove,
       commands::accounts_capes::capes_list_local,
       commands::accounts_capes::capes_get_local_selection,
+      commands::accounts_capes::capes_local_texture,
       commands::accounts_capes::capes_set_local_selection,
       commands::accounts_capes::capes_upload_local_custom,
       commands::accounts_capes::launcher_accounts_sync,

@@ -2737,38 +2737,6 @@ fn update_instance_loader_field(
     Ok(())
 }
 
-fn resolve_selected_local_cape_path(app: &tauri::AppHandle, account_id: &str) -> Option<PathBuf> {
-    let selection_path = app_data_root(app)
-        .ok()?
-        .join("capes")
-        .join("selection.json");
-    let raw = fs::read_to_string(selection_path).ok()?;
-    let json: Value = serde_json::from_str(&raw).ok()?;
-    let selected = json
-        .get("byAccountId")
-        .and_then(|v| v.get(account_id))
-        .and_then(|v| v.as_str())
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())?;
-    let catalog_path = app_data_root(app).ok()?.join("capes").join("catalog.json");
-    let catalog_raw = fs::read_to_string(catalog_path).ok()?;
-    let catalog: Value = serde_json::from_str(&catalog_raw).ok()?;
-    let items = catalog.get("items").and_then(|v| v.as_array())?;
-    let item = items
-        .iter()
-        .find(|entry| entry.get("id").and_then(|v| v.as_str()) == Some(selected.as_str()))?;
-    let full_path = item.get("fullPath").and_then(|v| v.as_str())?.trim();
-    if full_path.is_empty() {
-        return None;
-    }
-    let path = PathBuf::from(full_path);
-    if path.is_file() {
-        Some(path)
-    } else {
-        None
-    }
-}
-
 async fn install_quilt_profile(
     app: tauri::AppHandle,
     mc_version: &str,
@@ -3762,7 +3730,14 @@ async fn launch_in_scope(
     vars.insert("${auth_xuid}", auth_xuid);
     vars.insert("${clientid}", "".to_string());
 
-    if let Some(selected_cape) = resolve_selected_local_cape_path(&app, &safe_account_id) {
+    let selected_cape_file = match accounts_capes::selected_cape_file_for_launch(&app, &safe_account_id).await {
+        Ok(path) => Some(path),
+        Err(reason) => {
+            let _ = emit_launch_log(&window, format!("[capes] No launcher cape: {reason}"));
+            None
+        }
+    };
+    if let Some(selected_cape) = selected_cape_file {
         let cape_dir = game_dir.join(".fishbattery");
         fs::create_dir_all(&cape_dir).map_err(into_error)?;
         let file_name = selected_cape
@@ -3800,11 +3775,6 @@ async fn launch_in_scope(
                 }
             }
         }
-    } else {
-        let _ = emit_launch_log(
-            &window,
-            "[capes] No local launcher cape selected for this account".to_string(),
-        );
     }
 
     // Always tell the mod who the local player is, so it can tell them apart from other players
