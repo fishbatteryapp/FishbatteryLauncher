@@ -1855,7 +1855,12 @@ fn content_metadata_put(cache: &mut Value, kind: &str, file_name: &str, meta: Va
 
 #[command]
 pub fn instances_list(app: tauri::AppHandle) -> AppResult<Value> {
-    read_db(&app)
+    let mut db = read_db(&app)?;
+    // The PC test's instance is the launcher's own, not the player's.
+    if let Some(items) = db.get_mut("instances").and_then(|v| v.as_array_mut()) {
+        items.retain(|it| it.get("hidden").and_then(|v| v.as_bool()) != Some(true));
+    }
+    Ok(db)
 }
 
 #[command]
@@ -9477,7 +9482,11 @@ pub async fn provider_packs_install(
           "memoryMb": default_mem,
           "instancePreset": "none",
           "jvmArgsOverride": Value::Null,
-          "syncEnabled": true
+          "syncEnabled": true,
+          // Which pack this is, for FPS sessions and estimates.
+          "packSource": "curseforge",
+          "packProjectId": mod_id.to_string(),
+          "packVersionId": file_id.to_string()
         });
         if loader_kind != "vanilla" {
             let resolved = loader_pick_version(loader_kind.clone(), mc_version.clone()).await?;
@@ -10243,7 +10252,11 @@ pub async fn modrinth_packs_install(app: tauri::AppHandle, payload: Value) -> Ap
       "memoryMb": memory_mb,
       "instancePreset": "none",
       "jvmArgsOverride": Value::Null,
-      "syncEnabled": true
+      "syncEnabled": true,
+      // Which pack this is, for FPS sessions and estimates.
+      "packSource": "modrinth",
+      "packProjectId": project_id,
+      "packVersionId": version.id
     });
 
     if loader != "vanilla" {

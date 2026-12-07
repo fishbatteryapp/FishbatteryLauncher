@@ -17,6 +17,56 @@ import { preflightSummaryText } from "./content";
 import { refreshPlayitState } from "./multiplayer";
 import { state } from "../state";
 import { uiState } from "../uiState";
+import { getPcTestState, onPcTestChanged, runPcTest, tidyGpuName } from "./fps";
+
+export const FPS_SHARING_HELP =
+  "While you play a Modrinth or CurseForge modpack, sends its average FPS with your graphics card, PC score and video settings, so everyone gets FPS estimates before installing a pack. No account, IP address or world names are stored.";
+
+function pcTestHelpText() {
+  const { result, running, outcome, error } = getPcTestState();
+  if (running) return "Running. Keep the game window in front; it closes by itself in about two minutes.";
+  if (outcome === "failed") return "The test didn't finish. Keep the game window in front until it closes by itself, then try again.";
+  if (outcome === "error") return `The test could not start: ${error}`;
+  const why = "Used to turn other players' FPS into estimates for your PC.";
+  if (!result) {
+    return `Plays the same one-minute scene in Minecraft 1.21.1 on every PC and measures the FPS. ${why} The first test downloads Minecraft 1.21.1 and Fabric.`;
+  }
+  const tested = new Date(result.testedAt).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+  const gpu = result.gpu ? ` · ${tidyGpuName(result.gpu)}` : "";
+  return `PC score ${Math.round(result.score).toLocaleString()} · tested ${tested}${gpu}. ${why} Test again after changing your graphics card or drivers.`;
+}
+
+// Kept up to date while the test runs, without re-rendering the whole panel.
+let pcTestRowParts: { help: HTMLElement; button: HTMLButtonElement } | null = null;
+let pcTestListenerAdded = false;
+
+function updatePcTestRow() {
+  if (!pcTestRowParts) return;
+  const { result, running } = getPcTestState();
+  pcTestRowParts.help.textContent = pcTestHelpText();
+  pcTestRowParts.button.disabled = running;
+  pcTestRowParts.button.textContent = running ? "Testing…" : result ? "Test again" : "Test this PC";
+}
+
+function renderPcTestRow() {
+  const { row } = makeRow("Test this PC", " ");
+  const help = row.querySelector<HTMLElement>(".setHelp")!;
+  const actions = document.createElement("div");
+  actions.className = "row settingsActions";
+  const button = document.createElement("button");
+  button.className = "btn";
+  button.type = "button";
+  button.onclick = () => void runPcTest();
+  actions.appendChild(button);
+  row.appendChild(actions);
+  pcTestRowParts = { help, button };
+  if (!pcTestListenerAdded) {
+    pcTestListenerAdded = true;
+    onPcTestChanged(updatePcTestRow);
+  }
+  updatePcTestRow();
+  return row;
+}
 
 export const SETTINGS_PANEL_TRANSITION_MS = 240;
 
@@ -53,6 +103,7 @@ export const defaultSettings: AppSettings = {
   cloudSyncConflictPolicy: "newer-wins",
   adsConsent: "unknown",
   usageStats: true,
+  fpsSharing: "unknown",
   librarySortMode: "recent",
   libraryGroupMode: "type",
   libraryFilterMode: "all",
@@ -125,6 +176,8 @@ export function getSettings(): AppSettings {
     const adsConsent =
       raw.adsConsent === "granted" || raw.adsConsent === "denied" ? raw.adsConsent : "unknown";
     const usageStats = raw.usageStats !== false;
+    const fpsSharing =
+      raw.fpsSharing === "granted" || raw.fpsSharing === "denied" ? raw.fpsSharing : "unknown";
     const librarySortMode = INSTANCE_SORT_MODE_SET.has(raw.librarySortMode as InstanceSortMode)
       ? (raw.librarySortMode as InstanceSortMode)
       : defaultSettings.librarySortMode;
@@ -189,6 +242,7 @@ export function getSettings(): AppSettings {
       cloudSyncConflictPolicy,
       adsConsent,
       usageStats,
+      fpsSharing,
       librarySortMode,
       libraryGroupMode,
       libraryFilterMode,
@@ -480,6 +534,9 @@ export function renderSettingsPanels() {
     settingsPanelGeneral.appendChild(row);
   }
 
+  settingsPanelGeneral.appendChild(makeH3("Performance"));
+  settingsPanelGeneral.appendChild(renderPcTestRow());
+
   settingsPanelGeneral.appendChild(makeH3("Privacy"));
 
   {
@@ -488,6 +545,13 @@ export function renderSettingsPanels() {
       "Sends which features are used (for example launches and new instances), your OS and the launcher version. No account, IP address, device ID or instance names are stored."
     );
     const sw = makeSwitch(s.usageStats, (v) => setSettings({ usageStats: v }));
+    row.appendChild(sw);
+    settingsPanelGeneral.appendChild(row);
+  }
+
+  {
+    const { row } = makeRow("Share FPS from modpacks", FPS_SHARING_HELP);
+    const sw = makeSwitch(s.fpsSharing === "granted", (v) => setSettings({ fpsSharing: v ? "granted" : "denied" }));
     row.appendChild(sw);
     settingsPanelGeneral.appendChild(row);
   }

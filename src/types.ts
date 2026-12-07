@@ -13,7 +13,7 @@ export type CreateFlowStage = "select" | "details";
 
 export type LibrarySurface = "library" | "instance" | "discover";
 
-export type InstancePageTab = "content" | "worlds" | "logs";
+export type InstancePageTab = "content" | "worlds" | "performance" | "logs";
 
 export type InstanceContentFilter = "all" | "mods" | "resourcepacks" | "shaderpacks" | "updates";
 
@@ -223,6 +223,8 @@ export type AppSettings = {
   cloudSyncConflictPolicy: "ask" | "newer-wins" | "prefer-local" | "prefer-cloud";
   adsConsent: "unknown" | "granted" | "denied";
   usageStats: boolean;
+  // "Share FPS from modpacks": asked on the first-start screen, off until the player says yes.
+  fpsSharing: "unknown" | "granted" | "denied";
   librarySortMode: "recent" | "name" | "version" | "loader";
   libraryGroupMode: "type" | "source" | "loader" | "version" | "sync" | "none";
   libraryFilterMode: "all" | "custom" | "modpack" | "imported" | "synced" | "local-only";

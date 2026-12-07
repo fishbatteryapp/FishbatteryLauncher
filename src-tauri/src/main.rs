@@ -4,6 +4,7 @@ mod commands;
 mod download;
 mod error;
 mod events;
+mod fps;
 mod logs;
 mod playtime;
 mod secrets;
@@ -189,6 +190,10 @@ fn main() {
       commands::lifecycle::launch,
       commands::lifecycle::launch_is_running,
       commands::lifecycle::playtime_get,
+      commands::lifecycle::fps_sessions_list,
+      commands::lifecycle::fps_sessions_mark_shared,
+      commands::lifecycle::fps_pc_test_get,
+      commands::lifecycle::fps_pc_test_prepare,
       commands::lifecycle::launch_stop,
       commands::lifecycle::launch_diagnose,
       commands::lifecycle::launch_apply_fix,

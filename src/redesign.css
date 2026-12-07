@@ -510,3 +510,36 @@ select:focus{ box-shadow: 0 0 0 2px rgba(var(--accent-rgb), .35); }
 @media (max-width: 760px){
   .profileStats{ grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* FPS stats: Performance tab, modpack estimates, "Before you play" */
+.benchIntro{ display:flex; gap:24px; align-items:flex-start; justify-content:space-between; padding: 4px 2px 18px; border-bottom:1px solid var(--rd-line); }
+.benchIntro p{ margin:0; max-width:640px; color:var(--rd-text-2); font-size:13px; line-height:1.5; }
+.benchIntro p strong{ color:var(--text); font-weight:500; }
+.benchLatest{ padding: 20px 2px 22px; border-bottom:1px solid var(--rd-line); }
+.benchLatestHead{ display:flex; justify-content:space-between; align-items:baseline; margin-bottom:14px; }
+.benchLatestHead h3{ margin:0; font-size:15px; font-weight:600; }
+.benchLatestHead span{ color:var(--rd-text-2); font-size:13px; }
+.benchStats{ display:flex; gap:48px; flex-wrap:wrap; }
+.benchStat b{ display:block; font-size:30px; font-weight:600; letter-spacing:-.01em; line-height:1.1; }
+.benchStat span{ color:var(--rd-text-2); font-size:13px; }
+.benchMeta{ margin-top:14px; color:var(--rd-text-2); font-size:13px; }
+.benchHistory{ padding-top:18px; }
+.benchHistory h3{ margin:0 0 8px; font-size:15px; font-weight:600; }
+.benchTable{ width:100%; border-collapse:collapse; font-size:13px; }
+.benchTable th{ text-align:left; font-weight:500; color:var(--rd-text-2); padding:8px 8px; border-bottom:1px solid var(--rd-line); }
+.benchTable td{ padding:10px 8px; border-bottom:1px solid var(--rd-line); }
+.benchTable td.num, .benchTable th.num{ text-align:right; font-variant-numeric: tabular-nums; }
+.packEstimate{ font-size:12px; color: var(--text); margin-top:2px; }
+.packEstimate span{ color: var(--rd-text-2); }
+.packEstimate.none{ color: var(--rd-text-2); }
+#consentBanner{ width:min(640px, calc(100vw - 2rem)); background: var(--rd-raised, #0f1b26); border:1px solid var(--rd-line-strong, rgba(255,255,255,.14)); border-radius: 12px; box-shadow: 0 18px 40px rgba(0,0,0,.45); padding: 20px 22px; gap: 14px; }
+.consentChoice{ display:grid; grid-template-columns: minmax(0,1fr) auto; gap: 4px 20px; align-items:center; padding: 12px 0; border-top:1px solid var(--rd-line, rgba(255,255,255,.08)); }
+.consentChoice strong{ font-weight:500; font-size:14px; }
+.consentChoice p{ grid-column:1; margin:0; color: var(--rd-text-2); font-size:13px; line-height:1.45; }
+.consentChoice .switch{ grid-row: 1 / span 2; grid-column: 2; }
+.benchEmpty{ padding: 22px 2px; }
+.benchEmpty strong{ display:block; font-size:15px; font-weight:600; margin-bottom:4px; }
+.benchEmpty p{ margin:0; color:var(--rd-text-2); font-size:13px; }
+#consentBanner .consent-banner-title{ font-size:17px; color: var(--text); }
+#consentBanner .consent-banner-copy p{ font-size:13px; }
+#instancePagePerformance{ padding: 4px 2px 24px; }

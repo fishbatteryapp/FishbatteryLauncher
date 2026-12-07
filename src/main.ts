@@ -41,7 +41,7 @@ import {
   consentReject, consentSettings, viewHome, homePanelRoot, viewLibrary, viewInstance, viewDiscover,
   viewCapes, viewPlayit, viewSettings, capesPanelRoot, playitPanelRoot, instanceBackBtn,
   instanceHeroIcon, instanceHeroName, instanceHeroSubline, instanceHeroBadges, instancePlayBtn,
-  instanceOpenFolderBtn, instanceEditBtn, instanceTabContent, instanceTabWorlds, instanceTabLogs,
+  instanceOpenFolderBtn, instanceEditBtn, instanceTabContent, instanceTabWorlds, instanceTabPerformance, instanceTabLogs,
   instancePageContent, instancePageWorlds, instancePageLogs, instanceInstalledSearch,
   btnBrowseInstanceContent, instanceUploadMenu, instanceUploadFilesBtn,
   instanceUploadFilesDropdown, instanceUploadModsOption, instanceUploadShaderpacksOption,
@@ -99,7 +99,8 @@ import {
 import { state } from "./state";
 import { AppSettings, CloudSyncUiState, CloudWorldSyncItemUi, CloudWorldSyncSummaryUi, CloudWorldSyncUiState, CreateFlowStage, DerivedInstanceType, DiscoverCategoryDef, DiscoverKind, DiscoverLoaderFilter, DiscoverPlatform, DiscoverSortMode, HomeUsageEntry, InstalledDiscoverIndex, InstanceContentFilter, InstanceContentUpdateState, InstanceFilterMode, InstanceGroupMode, InstanceLaunchVisualState, InstancePageTab, InstanceSortMode, InstanceWorldsFilter, LaunchLogEntry, LauncherAuthFormResult, LauncherProfileFormResult, LibrarySurface, LogFilterMode, ModalTabId, MojangDefaultSkin, PlayitTunnelUi, PlayitUiState, RunningSnapshot, SavedSkinEntry, SettingsTabId, SkinUiSelectionState, Skinview3dModule, SponsoredBanner, SponsoredFeedAd, UpdaterUiState } from "./types";
 import { uiState } from "./uiState";
-import { AD_PRIVACY_URL, hasAdMeasurementConsent, loadSponsoredBannersFromFeed, maybeTrackSponsoredImpression, postLauncherAdEvent, renderConsentBannerState, renderSponsoredBannerState } from "./features/ads";
+import { getPcTestState, initFps, onFpsSessionsChanged, onPcTestChanged } from "./features/fps";
+import { AD_PRIVACY_URL, answerConsent, hasAdMeasurementConsent, loadSponsoredBannersFromFeed, maybeTrackSponsoredImpression, postLauncherAdEvent, renderConsentBannerState, renderSponsoredBannerState } from "./features/ads";
 import { DISCOVER_LOADER_FILTER_SET, renderDiscoverPage, resetDiscoverPaging, runModrinthSearch, runProviderSearch, setDiscoverKind } from "./features/discover";
 import { appendLog, logLinesForInstance, renderDebugLogsVisibility, renderLaunchDiagnosis, renderSessionLogs, runLaunchDiagnosis, setLogFilterMode } from "./features/logs";
 import { applyActionButtonIcons, bootLauncher, forceRevealStartupShell, guarded, queueTopbarDragMove, saveUiPreferences, setGlobalActionBusy, setStartupProgress, setStatus, setView, stopTopbarDrag, syncWindowMaxButtonState } from "./features/core";
@@ -326,19 +327,15 @@ sidebarSponsoredUpgrade.onclick = () => {
   });
 };
 
-consentAccept.onclick = () => {
-  setSettings({ adsConsent: "granted" });
-  renderConsentBannerState();
+function saveConsent(allowAll: boolean) {
+  if (!answerConsent(allowAll)) return;
   void guarded(async () => {
     await loadSponsoredBannersFromFeed();
     await renderSponsoredBannerState();
   });
-};
-
-consentReject.onclick = () => {
-  setSettings({ adsConsent: "denied" });
-  renderConsentBannerState();
-};
+}
+consentAccept.onclick = () => saveConsent(true);
+consentReject.onclick = () => saveConsent(false);
 
 consentSettings.onclick = () => {
   void guarded(async () => {
@@ -408,6 +405,10 @@ instanceTabContent.onclick = () => {
 };
 instanceTabWorlds.onclick = () => {
   setInstanceTab("worlds");
+  void renderInstancePage();
+};
+instanceTabPerformance.onclick = () => {
+  setInstanceTab("performance");
   void renderInstancePage();
 };
 instanceTabLogs.onclick = () => {
@@ -1849,6 +1850,15 @@ setInstanceTab("content");
 renderDebugLogsVisibility();
 void bootLauncher();
 ensureRunningStatusPoll();
+void initFps();
+onFpsSessionsChanged((instanceId) => {
+  if (uiState.selectedInstanceTab === "performance" && uiState.selectedInstanceId === instanceId) void renderInstancePage();
+});
+onPcTestChanged(() => {
+  const { result, outcome } = getPcTestState();
+  if (outcome === "done" && result) setStatus(`PC test done. Your PC score is ${Math.round(result.score).toLocaleString()}.`);
+  else if (outcome === "failed") setStatus("The PC test didn't finish. Keep the game window in front until it closes by itself.");
+});
 
 if (window.matchMedia) {
   const media = window.matchMedia("(prefers-color-scheme: dark)");

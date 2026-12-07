@@ -225,6 +225,7 @@
             <div class="instancePageTabs">
               <button id="instanceTabContent" class="tab active" type="button">Content</button>
               <button id="instanceTabWorlds" class="tab" type="button">Worlds</button>
+              <button id="instanceTabPerformance" class="tab" type="button">Performance</button>
               <button id="instanceTabLogs" class="tab" type="button">Logs</button>
             </div>
 
@@ -291,6 +292,8 @@
               <div id="instanceWorldsSummary" class="instanceContentSummary">Saved worlds and preferred servers for this instance.</div>
               <div id="instanceWorldsListPage" class="instanceWorldsList"></div>
             </div>
+
+            <div id="instancePagePerformance" class="instanceTabPanel" style="display:none"></div>
 
             <div id="instancePageLogs" class="instanceTabPanel" style="display:none">
               <div class="instanceToolbar">
@@ -472,18 +475,16 @@
       </section>
     </div>
 
-    <aside id="consentBanner" class="consent-banner hidden" role="dialog" aria-modal="true" aria-label="Cookie consent">
+    <aside id="consentBanner" class="consent-banner hidden" role="dialog" aria-modal="true" aria-labelledby="consentTitle">
       <div class="consent-banner-copy">
-        <h2 class="consent-banner-title">We use cookies</h2>
-        <p>
-          We use essential cookies to keep the launcher working. With your permission, we use advertising cookies for
-          ad measurement. Fishbattery sponsored cards can still be shown without advertising cookies.
-        </p>
+        <h2 id="consentTitle" class="consent-banner-title">Before you play</h2>
+        <p id="consentIntro">Choose what Fishbattery may use. You can change both later in Settings → General.</p>
       </div>
+      <div id="consentChoices"></div>
       <div class="consent-banner-actions">
-        <button id="consentAccept" class="btn btnPrimary" type="button">Accept</button>
-        <button id="consentReject" class="btn" type="button">Reject</button>
-        <button id="consentSettings" class="btn consent-settings-btn" type="button">Cookie settings</button>
+        <button id="consentAccept" class="btn btnPrimary" type="button">Allow both</button>
+        <button id="consentReject" class="btn" type="button">Save choices</button>
+        <button id="consentSettings" class="btn consent-settings-btn" type="button">Privacy policy</button>
       </div>
     </aside>
 

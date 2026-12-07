@@ -2,10 +2,11 @@
 import { SponsoredBanner, SponsoredFeedAd } from "../types";
 import { appendLog } from "./logs";
 import { backend } from "@/compat";
-import { consentBanner, sidebarSponsored, sidebarSponsoredBody, sidebarSponsoredBy, sidebarSponsoredCta, sidebarSponsoredFrame, sidebarSponsoredMedia, sidebarSponsoredMediaImg, sidebarSponsoredMediaText, sidebarSponsoredNote, sidebarSponsoredTitle, sidebarSponsoredUpgrade } from "../ui/elements";
+import { consentAccept, consentBanner, consentChoices, consentIntro, sidebarSponsored, sidebarSponsoredBody, sidebarSponsoredBy, sidebarSponsoredCta, sidebarSponsoredFrame, sidebarSponsoredMedia, sidebarSponsoredMediaImg, sidebarSponsoredMediaText, sidebarSponsoredNote, sidebarSponsoredTitle, sidebarSponsoredUpgrade } from "../ui/elements";
 import { getLaunchContextInstanceId } from "./instances";
 import { getLauncherAccountApiBase } from "@/api/launcherAccount";
-import { getSettings } from "./settings";
+import { FPS_SHARING_HELP, getSettings, setSettings } from "./settings";
+import { makeSwitch } from "../ui/controls";
 import { hasPremium } from "./accounts";
 import { normalizeHttpsUrl } from "../util/format";
 import { state } from "../state";
@@ -214,7 +215,7 @@ export async function renderSponsoredBannerState(advance = false) {
   }
   if (hasAdsFreeSubscription()) {
     sidebarSponsored.style.display = "none";
-    if (consentBanner) consentBanner.classList.add("hidden");
+    renderConsentBannerState();
     return;
   }
   sidebarSponsored.style.display = "";
@@ -286,10 +287,65 @@ export async function renderSponsoredBannerState(advance = false) {
   maybeTrackSponsoredImpression(entry);
 }
 
+// The first-start screen ("Before you play") asks each choice until it is answered: players who
+// answered the advertising question before FPS sharing existed see it once more, for FPS only.
+function consentQuestions() {
+  return {
+    fps: getSettings().fpsSharing === "unknown",
+    ads: !hasAdsFreeSubscription() && getAdsConsent() === "unknown"
+  };
+}
+
+let consentSwitches: { fps?: HTMLInputElement; ads?: HTMLInputElement } = {};
+
+function consentChoice(title: string, help: string) {
+  const row = document.createElement("div");
+  row.className = "consentChoice";
+  const strong = document.createElement("strong");
+  strong.textContent = title;
+  // Both start off: nothing is shared or measured until the player turns it on.
+  const sw = makeSwitch(false, () => {});
+  const p = document.createElement("p");
+  p.textContent = help;
+  row.append(strong, sw, p);
+  consentChoices.appendChild(row);
+  return sw.querySelector("input") as HTMLInputElement;
+}
+
 export function renderConsentBannerState() {
   if (!consentBanner) return;
-  const show = !hasAdsFreeSubscription() && getAdsConsent() === "unknown";
+  const q = consentQuestions();
+  const show = q.fps || q.ads;
   consentBanner.classList.toggle("hidden", !show);
+  if (!show) return;
+  const key = `${q.fps}-${q.ads}`;
+  if (consentChoices.dataset.key === key) return;
+  consentChoices.dataset.key = key;
+  consentChoices.innerHTML = "";
+  consentSwitches = {};
+  if (q.fps) consentSwitches.fps = consentChoice("Share FPS from modpacks", FPS_SHARING_HELP);
+  if (q.ads) {
+    consentSwitches.ads = consentChoice(
+      "Advertising cookies",
+      "Measure how sponsored cards perform. Sponsored cards still show without them."
+    );
+  }
+  const both = q.fps && q.ads;
+  consentAccept.textContent = both ? "Allow both" : "Allow";
+  consentIntro.textContent = both
+    ? "Choose what Fishbattery may use. You can change both later in Settings → General."
+    : "Choose whether Fishbattery may use this. You can change it later in Settings → General.";
+}
+
+/** Saves the first-start choices. Returns true when advertising cookies were just allowed. */
+export function answerConsent(allowAll: boolean): boolean {
+  const q = consentQuestions();
+  const patch: { fpsSharing?: "granted" | "denied"; adsConsent?: "granted" | "denied" } = {};
+  if (q.fps) patch.fpsSharing = allowAll || consentSwitches.fps?.checked ? "granted" : "denied";
+  if (q.ads) patch.adsConsent = allowAll || consentSwitches.ads?.checked ? "granted" : "denied";
+  setSettings(patch);
+  renderConsentBannerState();
+  return patch.adsConsent === "granted";
 }
 
 export function ensureSponsoredRotation() {
