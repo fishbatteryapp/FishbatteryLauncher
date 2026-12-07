@@ -106,6 +106,222 @@ fn record_playtime(app: &tauri::AppHandle, instance_id: &str, ended_at: u64, dur
     Ok(())
 }
 
+// What goes with an FPS session besides the mod's numbers: the settings that change the frame
+// rate and which modpack this is.
+fn fps_session_context(inst: &Value) -> crate::fps::SessionContext {
+    let text = |key: &str| {
+        inst.get(key)
+            .and_then(|v| v.as_str())
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+    };
+    crate::fps::SessionContext {
+        ended_at: 0,
+        options: Default::default(),
+        shaders: false,
+        memory_mb: inst.get("memoryMb").and_then(|v| v.as_u64()).unwrap_or(4096),
+        mc_version: text("mcVersion").unwrap_or_default(),
+        loader: text("loader").unwrap_or_else(|| "fabric".to_string()).to_ascii_lowercase(),
+        pack_source: text("packSource"),
+        pack_project_id: text("packProjectId"),
+        pack_version_id: text("packVersionId"),
+    }
+}
+
+fn collect_fps_session(
+    app: &tauri::AppHandle,
+    instance_id: &str,
+    out: &Path,
+    pc_test: bool,
+    mut ctx: crate::fps::SessionContext,
+    ended_at: u64,
+) {
+    let recorded: Option<Value> = fs::read_to_string(out)
+        .ok()
+        .and_then(|raw| serde_json::from_str(&raw).ok());
+    let _ = fs::remove_file(out);
+    let Some(recorded) = recorded else { return };
+    let Ok(data_dir) = app_data_root(app).map(|p| p.join("data")) else { return };
+
+    if pc_test {
+        match crate::fps::build_pc_test_result(&recorded, ended_at) {
+            Some(result) => {
+                if write_json_file(&crate::fps::pc_test_path(&data_dir), &result).is_ok() {
+                    let _ = app.emit("fps:pcTest", json!({ "ok": true, "result": result }));
+                }
+            }
+            None => {
+                let _ = app.emit("fps:pcTest", json!({ "ok": false }));
+            }
+        }
+        return;
+    }
+
+    // Settings are read after the game closed, so changes made while playing count.
+    ctx.ended_at = ended_at;
+    if let Ok(dir) = instance_dir(app, instance_id) {
+        ctx = ctx.with_game_dir(&dir);
+    }
+    let Some(session) = crate::fps::build_session(&recorded, &ctx) else { return };
+    let path = crate::fps::sessions_path(&data_dir, instance_id);
+    let mut sessions = crate::fps::read_sessions(&path);
+    crate::fps::add_session(&mut sessions, session.clone());
+    if let Err(err) = write_json_file(&path, &sessions) {
+        let _ = emit_instance_log_app(app, instance_id, format!("[launcher] Could not save FPS session: {err}"));
+        return;
+    }
+    let _ = app.emit("fps:session", json!({ "instanceId": instance_id, "session": session }));
+}
+
+#[command]
+pub fn fps_sessions_list(app: tauri::AppHandle, instance_id: String) -> AppResult<Vec<Value>> {
+    let safe_id = validate_id(&instance_id, "fps:sessions")?;
+    let data_dir = app_data_root(&app)?.join("data");
+    Ok(crate::fps::read_sessions(&crate::fps::sessions_path(&data_dir, &safe_id)))
+}
+
+/// Marks sessions as shared, by their endedAt, after the frontend sent them.
+#[command]
+pub fn fps_sessions_mark_shared(app: tauri::AppHandle, instance_id: String, ended_at: Vec<u64>) -> AppResult<()> {
+    let safe_id = validate_id(&instance_id, "fps:sessions")?;
+    let data_dir = app_data_root(&app)?.join("data");
+    let path = crate::fps::sessions_path(&data_dir, &safe_id);
+    let mut sessions = crate::fps::read_sessions(&path);
+    let mut changed = false;
+    for s in sessions.iter_mut() {
+        let at = s.get("endedAt").and_then(|v| v.as_u64()).unwrap_or(0);
+        if ended_at.contains(&at) && s.get("shared").and_then(|v| v.as_bool()) != Some(true) {
+            s["shared"] = json!(true);
+            changed = true;
+        }
+    }
+    if changed {
+        write_json_file(&path, &sessions)?;
+    }
+    Ok(())
+}
+
+/// Sets up "Test this PC": a hidden 1.21.1 Fabric instance (not in the Library, not synced) with
+/// a fresh copy of the test world and fixed settings. The frontend then launches it with
+/// `pcTest: true`; the bridge plays the test and closes the game.
+#[command]
+pub async fn fps_pc_test_prepare(app: tauri::AppHandle) -> AppResult<Value> {
+    use crate::fps::{PC_TEST_INSTANCE_ID, PC_TEST_MC_VERSION, PC_TEST_WORLD};
+
+    let mut db = read_instances_db(&app)?;
+    if find_instance(&db, PC_TEST_INSTANCE_ID).is_none() {
+        let entry = json!({
+          "id": PC_TEST_INSTANCE_ID,
+          "name": "PC test",
+          "mcVersion": PC_TEST_MC_VERSION,
+          "loader": "fabric",
+          "memoryMb": 4096,
+          "instancePreset": "none",
+          "jvmArgsOverride": Value::Null,
+          "syncEnabled": false,
+          "hidden": true,
+          "createdAt": now_ms()
+        });
+        if let Some(items) = db.get_mut("instances").and_then(|v| v.as_array_mut()) {
+            items.push(entry);
+        }
+        write_instances_db(&app, &db)?;
+    }
+    let game_dir = instance_dir(&app, PC_TEST_INSTANCE_ID)?;
+    ensure_instance_dirs(&game_dir)?;
+
+    // The world comes with the Cape Bridge release; it is kept, and copied fresh for every run
+    // so each test starts from the same place.
+    let data_dir = app_data_root(&app)?.join("data");
+    let asset_name = format!("fishbattery-pc-test-world-{PC_TEST_MC_VERSION}.zip");
+    let cached = crate::fps::fps_dir(&data_dir).join(&asset_name);
+    if !cached.is_file() {
+        let release: Value = reqwest::Client::new()
+            .get("https://api.github.com/repos/fishbatteryapp/fishbattery-cape-bridge/releases/latest")
+            .header("User-Agent", crate::LAUNCHER_USER_AGENT)
+            .header("Accept", "application/vnd.github+json")
+            .send()
+            .await
+            .map_err(into_error)?
+            .error_for_status()
+            .map_err(into_error)?
+            .json()
+            .await
+            .map_err(into_error)?;
+        let url = release
+            .get("assets")
+            .and_then(|v| v.as_array())
+            .and_then(|assets| {
+                assets
+                    .iter()
+                    .find(|a| a.get("name").and_then(|v| v.as_str()) == Some(asset_name.as_str()))
+            })
+            .and_then(|a| a.get("browser_download_url"))
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| "The PC test world isn't available yet. Try again after the next Cape Bridge update.".to_string())?
+            .to_string();
+        let bytes = reqwest::Client::new()
+            .get(url)
+            .header("User-Agent", crate::LAUNCHER_USER_AGENT)
+            .send()
+            .await
+            .map_err(into_error)?
+            .error_for_status()
+            .map_err(into_error)?
+            .bytes()
+            .await
+            .map_err(into_error)?;
+        ZipArchive::new(std::io::Cursor::new(&bytes[..]))
+            .map_err(|e| format!("The PC test world download is damaged ({e})"))?;
+        if let Some(parent) = cached.parent() {
+            fs::create_dir_all(parent).map_err(into_error)?;
+        }
+        download::write_atomic(&cached, &bytes)?;
+    }
+
+    let saves = game_dir.join("saves");
+    let world_dir = saves.join(PC_TEST_WORLD);
+    if world_dir.exists() {
+        fs::remove_dir_all(&world_dir).map_err(into_error)?;
+    }
+    let mut archive = ZipArchive::new(fs::File::open(&cached).map_err(into_error)?).map_err(into_error)?;
+    for i in 0..archive.len() {
+        let mut entry = archive.by_index(i).map_err(into_error)?;
+        // Only files inside the world folder, never a path that climbs out of it.
+        let Some(rel) = entry.enclosed_name() else { continue };
+        if rel.components().next().map(|c| c.as_os_str() != PC_TEST_WORLD).unwrap_or(true) {
+            continue;
+        }
+        let out = saves.join(&rel);
+        if entry.is_dir() {
+            fs::create_dir_all(&out).map_err(into_error)?;
+            continue;
+        }
+        if let Some(parent) = out.parent() {
+            fs::create_dir_all(parent).map_err(into_error)?;
+        }
+        let mut buf = Vec::new();
+        entry.read_to_end(&mut buf).map_err(into_error)?;
+        fs::write(&out, buf).map_err(into_error)?;
+    }
+    if !world_dir.join("level.dat").is_file() {
+        let _ = fs::remove_file(&cached);
+        return Err("The PC test world download is incomplete. Try again.".to_string());
+    }
+
+    let options_path = game_dir.join("options.txt");
+    let existing = fs::read_to_string(&options_path).unwrap_or_default();
+    fs::write(&options_path, crate::fps::pc_test_options(&existing)).map_err(into_error)?;
+
+    Ok(json!({ "instanceId": PC_TEST_INSTANCE_ID }))
+}
+
+#[command]
+pub fn fps_pc_test_get(app: tauri::AppHandle) -> AppResult<Value> {
+    let data_dir = app_data_root(&app)?.join("data");
+    Ok(read_json_file(&crate::fps::pc_test_path(&data_dir), Value::Null))
+}
+
 #[command]
 pub fn playtime_get(app: tauri::AppHandle) -> AppResult<crate::playtime::Playtime> {
     let data_dir = app_data_root(&app)?.join("data");
@@ -2521,38 +2737,6 @@ fn update_instance_loader_field(
     Ok(())
 }
 
-fn resolve_selected_local_cape_path(app: &tauri::AppHandle, account_id: &str) -> Option<PathBuf> {
-    let selection_path = app_data_root(app)
-        .ok()?
-        .join("capes")
-        .join("selection.json");
-    let raw = fs::read_to_string(selection_path).ok()?;
-    let json: Value = serde_json::from_str(&raw).ok()?;
-    let selected = json
-        .get("byAccountId")
-        .and_then(|v| v.get(account_id))
-        .and_then(|v| v.as_str())
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())?;
-    let catalog_path = app_data_root(app).ok()?.join("capes").join("catalog.json");
-    let catalog_raw = fs::read_to_string(catalog_path).ok()?;
-    let catalog: Value = serde_json::from_str(&catalog_raw).ok()?;
-    let items = catalog.get("items").and_then(|v| v.as_array())?;
-    let item = items
-        .iter()
-        .find(|entry| entry.get("id").and_then(|v| v.as_str()) == Some(selected.as_str()))?;
-    let full_path = item.get("fullPath").and_then(|v| v.as_str())?.trim();
-    if full_path.is_empty() {
-        return None;
-    }
-    let path = PathBuf::from(full_path);
-    if path.is_file() {
-        Some(path)
-    } else {
-        None
-    }
-}
-
 async fn install_quilt_profile(
     app: tauri::AppHandle,
     mc_version: &str,
@@ -3546,7 +3730,14 @@ async fn launch_in_scope(
     vars.insert("${auth_xuid}", auth_xuid);
     vars.insert("${clientid}", "".to_string());
 
-    if let Some(selected_cape) = resolve_selected_local_cape_path(&app, &safe_account_id) {
+    let selected_cape_file = match accounts_capes::selected_cape_file_for_launch(&app, &safe_account_id).await {
+        Ok(path) => Some(path),
+        Err(reason) => {
+            let _ = emit_launch_log(&window, format!("[capes] No launcher cape: {reason}"));
+            None
+        }
+    };
+    if let Some(selected_cape) = selected_cape_file {
         let cape_dir = game_dir.join(".fishbattery");
         fs::create_dir_all(&cape_dir).map_err(into_error)?;
         let file_name = selected_cape
@@ -3584,11 +3775,6 @@ async fn launch_in_scope(
                 }
             }
         }
-    } else {
-        let _ = emit_launch_log(
-            &window,
-            "[capes] No local launcher cape selected for this account".to_string(),
-        );
     }
 
     // Always tell the mod who the local player is, so it can tell them apart from other players
@@ -3597,6 +3783,38 @@ async fn launch_in_scope(
     if let Some(cape_api) = accounts_capes::shared_cape_api_base() {
         runtime_jvm_args.push(format!("-Dfishbattery.capeApi.base={cape_api}"));
     }
+    // FPS recording (Cape Bridge, so Fabric and Quilt only). The mod writes its summary to this
+    // file; the launcher reads it when the game closes. Older bridge versions ignore the property.
+    let pc_test = safe_instance_id == crate::fps::PC_TEST_INSTANCE_ID
+        && runtime_prefs
+            .as_ref()
+            .and_then(|p| p.get("pcTest"))
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+    let fps_out = {
+        let loader = inst
+            .get("loader")
+            .and_then(|v| v.as_str())
+            .unwrap_or("fabric")
+            .trim()
+            .to_ascii_lowercase();
+        if loader == "fabric" || loader == "quilt" {
+            let data_dir = app_data_root(&app)?.join("data");
+            let path = crate::fps::recorder_out_path(&data_dir, &safe_instance_id, now_ms());
+            if let Some(parent) = path.parent() {
+                let _ = fs::create_dir_all(parent);
+            }
+            let _ = fs::remove_file(&path);
+            runtime_jvm_args.push(format!("-Dfishbattery.fps.out={}", path.to_string_lossy()));
+            if pc_test {
+                runtime_jvm_args.push("-Dfishbattery.pcTest=1".to_string());
+            }
+            Some(path)
+        } else {
+            None
+        }
+    };
+    let fps_context = fps_session_context(inst);
     // Link this Minecraft profile to the signed-in Fishbattery account in the background, so
     // other Fishbattery players see this player's cape. Never delays or fails the launch.
     {
@@ -3732,6 +3950,17 @@ async fn launch_in_scope(
         }
     }
 
+    if pc_test {
+        game_args.extend([
+            "--quickPlaySingleplayer".to_string(),
+            crate::fps::PC_TEST_WORLD.to_string(),
+            "--width".to_string(),
+            crate::fps::PC_TEST_WIDTH.to_string(),
+            "--height".to_string(),
+            crate::fps::PC_TEST_HEIGHT.to_string(),
+        ]);
+    }
+
     let main_class = profile
         .get("mainClass")
         .and_then(|v| v.as_str())
@@ -3818,8 +4047,13 @@ async fn launch_in_scope(
         // new totals as soon as it notices the game closed.
         let ended_at = now_ms();
         let duration_ms = ended_at.saturating_sub(session_started_at);
-        if let Err(err) = record_playtime(&app_wait, &instance_wait, ended_at, duration_ms) {
-            let _ = emit_instance_log_app(&app_wait, &instance_wait, format!("[launcher] Could not save playtime: {err}"));
+        if !pc_test {
+            if let Err(err) = record_playtime(&app_wait, &instance_wait, ended_at, duration_ms) {
+                let _ = emit_instance_log_app(&app_wait, &instance_wait, format!("[launcher] Could not save playtime: {err}"));
+            }
+        }
+        if let Some(path) = fps_out.as_deref() {
+            collect_fps_session(&app_wait, &instance_wait, path, pc_test, fps_context, ended_at);
         }
 
         if let Some(cmd) = post_exit.as_deref() {

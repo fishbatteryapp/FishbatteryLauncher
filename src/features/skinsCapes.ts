@@ -2,8 +2,9 @@
 import { ICON_ASSETS, setButtonAssetIcon } from "../ui/icons";
 import { MojangDefaultSkin, SavedSkinEntry, SkinUiSelectionState } from "../types";
 import { backend } from "@/compat";
+import { invoke } from "@tauri-apps/api/core";
 import { capesPanelRoot, sidebarCapesPreview, sidebarCapesPreviewHost, viewCapes } from "../ui/elements";
-import { characterPreviewHandles, configureCharacterViewer, disposeCharacterPreview, disposeCharacterPreviewsWithin, fetchImageAsDataUrl, getCapeTextureSourceUrl, getCapeViewerTextureSourceUrl, setCapePreviewImage } from "../ui/characterPreview";
+import { characterPreviewHandles, configureCharacterViewer, disposeCharacterPreview, disposeCharacterPreviewsWithin, fetchImageAsDataUrl, getCapeTextureSourceUrl, setCapePreviewImage } from "../ui/characterPreview";
 import defaultSkinAlex from "../default-skins/alex.png";
 import defaultSkinAri from "../default-skins/ari.png";
 import defaultSkinEfe from "../default-skins/efe.png";
@@ -180,6 +181,26 @@ export async function renderSidebarCharacterPreview(
   await renderInteractiveCharacterPreview(sidebarCapesPreviewHost, skinSourceUrl, capeSourceUrl, mode);
 }
 
+// The selected Fishbattery cape's texture for the 3D previews, as a data URL from the backend
+// (it downloads the cape when needed; the webview can't load the cached file directly).
+const capeViewerTextures = new Map<string, string>();
+
+async function localCapeViewerTexture(item: any): Promise<string | null> {
+  if (!item) return null;
+  const inline = String(item.fileDataUrl || "").trim();
+  if (inline) return inline;
+  const id = String(item.id || "");
+  if (id && !capeViewerTextures.has(id)) {
+    try {
+      const dataUrl = (await invoke("capes_local_texture", { capeId: id })) as string | null;
+      if (dataUrl) capeViewerTextures.set(id, dataUrl);
+    } catch {
+      // Falls back to the download URL below.
+    }
+  }
+  return capeViewerTextures.get(id) ?? getCapeTextureSourceUrl(item);
+}
+
 export async function refreshSidebarCharacterPreview(forceRefreshOfficial = false) {
   if (!sidebarCapesPreview || !sidebarCapesPreviewHost) return;
   sidebarCapesPreview.style.display = "";
@@ -232,7 +253,7 @@ export async function refreshSidebarCharacterPreview(forceRefreshOfficial = fals
     capeState?.activeCapeId && capeState?.capes?.length
       ? capeState.capes.find((x) => x.id === capeState?.activeCapeId) ?? null
       : null;
-  const capeSource = getCapeViewerTextureSourceUrl(activeLocalCape) ?? (activeOfficialCape?.url || null);
+  const capeSource = (await localCapeViewerTexture(activeLocalCape)) ?? (activeOfficialCape?.url || null);
   const skinSource = capeState?.skinDataUrl || capeState?.skinUrl || null;
   await renderSidebarCharacterPreview(skinSource, capeSource);
 }
@@ -455,7 +476,7 @@ export async function renderCapesView(forceRefresh = false, officialStateOverrid
     capeState?.activeCapeId && capeState?.capes?.length
       ? capeState.capes.find((x) => x.id === capeState?.activeCapeId) ?? null
       : null;
-  const mannequinCapeTextureSource = getCapeViewerTextureSourceUrl(activeLocalCape) ?? (activeOfficialCape?.url || null);
+  const mannequinCapeTextureSource = (await localCapeViewerTexture(activeLocalCape)) ?? (activeOfficialCape?.url || null);
   const mannequinSkinSource = capeState?.skinDataUrl || capeState?.skinUrl || null;
   await renderSidebarCharacterPreview(mannequinSkinSource, mannequinCapeTextureSource);
 

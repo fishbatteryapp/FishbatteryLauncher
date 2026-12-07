@@ -4,6 +4,7 @@ mod commands;
 mod download;
 mod error;
 mod events;
+mod fps;
 mod logs;
 mod playtime;
 mod secrets;
@@ -80,6 +81,7 @@ fn main() {
       commands::accounts_capes::accounts_remove,
       commands::accounts_capes::capes_list_local,
       commands::accounts_capes::capes_get_local_selection,
+      commands::accounts_capes::capes_local_texture,
       commands::accounts_capes::capes_set_local_selection,
       commands::accounts_capes::capes_upload_local_custom,
       commands::accounts_capes::launcher_accounts_sync,
@@ -189,6 +191,10 @@ fn main() {
       commands::lifecycle::launch,
       commands::lifecycle::launch_is_running,
       commands::lifecycle::playtime_get,
+      commands::lifecycle::fps_sessions_list,
+      commands::lifecycle::fps_sessions_mark_shared,
+      commands::lifecycle::fps_pc_test_get,
+      commands::lifecycle::fps_pc_test_prepare,
       commands::lifecycle::launch_stop,
       commands::lifecycle::launch_diagnose,
       commands::lifecycle::launch_apply_fix,

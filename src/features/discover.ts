@@ -2,6 +2,7 @@
 import { DiscoverCategoryDef, DiscoverKind, DiscoverLoaderFilter, DiscoverPlatform, DiscoverSortMode, InstalledDiscoverIndex } from "../types";
 import { appendLog } from "./logs";
 import { backend } from "@/compat";
+import { decoratePackEstimates, packKey } from "./fps";
 import { buildInstanceInstalledEntries, cacheSelectedInstanceSnapshot, fallbackPackIconDataUrl, getInstanceDisplayLoader, getSelectedInstance, instanceSupportsModdedContent, renderInstanceIconInto, renderInstanceInstalledList, renderInstances, setLibrarySurface } from "./instances";
 import { discoverCategoryList, discoverHideInstalled, discoverInstanceIcon, discoverInstanceName, discoverInstanceSubline, discoverKindMods, discoverKindResourcepacks, discoverKindShaderpacks, discoverLoaderLock, discoverLoaderSelect, discoverPageSizeSelect, discoverPagination, discoverPlatformSelect, discoverResults, discoverResultsMeta, discoverSearchInput, discoverSortSelect, discoverVersionLock, discoverVersionSelect, modrinthResultsLabel, modrinthSearchInput, modrinthSearchResults, providerResultsLabel, providerSearchInput, providerSearchResults } from "../ui/elements";
 import { formatRelativeTimestamp, humanizeLoader, titleCaseWords } from "../util/format";
@@ -689,7 +690,9 @@ export async function runModrinthSearch() {
     const mc = h.mcVersion || "unknown MC";
     const loader = h.loader || "unknown loader";
     meta.textContent = `MC ${mc} | ${loader}`;
+    meta.dataset.fpsAnchor = "";
     left.appendChild(meta);
+    if (h.projectId) row.dataset.fpsPack = packKey("modrinth", String(h.projectId));
 
     row.appendChild(left);
 
@@ -714,6 +717,7 @@ export async function runModrinthSearch() {
 
     modrinthSearchResults.appendChild(row);
   }
+  void decoratePackEstimates(modrinthSearchResults);
 }
 
 // Run provider search.
@@ -787,7 +791,9 @@ export async function runProviderSearch() {
     const meta = document.createElement("div");
     meta.className = "setHelp";
     meta.textContent = `MC ${h.mcVersion} | ${h.loader}`;
+    meta.dataset.fpsAnchor = "";
     left.appendChild(meta);
+    if (provider === "curseforge" && h.id) row.dataset.fpsPack = packKey("curseforge", String(h.id).replace(/^cf-/, ""));
 
     if (Array.isArray(h.tags) && h.tags.length) {
       const tags = document.createElement("div");
@@ -813,4 +819,5 @@ export async function runProviderSearch() {
 
     providerSearchResults.appendChild(row);
   }
+  void decoratePackEstimates(providerSearchResults);
 }

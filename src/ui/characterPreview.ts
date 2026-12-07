@@ -1,5 +1,4 @@
 // Skin and cape previews: 2D images and the 3D character viewer.
-import { convertFileSrc } from "@tauri-apps/api/core";
 
 export const characterPreviewHandles = new WeakMap<HTMLElement, { viewer: any; controls: any; resize?: ResizeObserver }>();
 
@@ -256,18 +255,6 @@ export function getCapeTextureSourceUrl(capeItem: any): string | null {
       ""
   ).trim();
   return candidate || null;
-}
-
-export function getCapeViewerTextureSourceUrl(capeItem: any): string | null {
-  const dataUrl = String(capeItem?.fileDataUrl || "").trim();
-  if (dataUrl) return dataUrl;
-  const fullPath = String(capeItem?.fullPath || "").trim();
-  if (fullPath) {
-    try {
-      return convertFileSrc(fullPath);
-    } catch {}
-  }
-  return getCapeTextureSourceUrl(capeItem);
 }
 
 export function configureCharacterViewer(viewer: any, mode: "skin" | "cape") {
