@@ -230,7 +230,8 @@ export async function collectHomeData(force = false) {
       );
       return rightRecent - leftRecent;
     })
-    .slice(0, 5);
+    // More than fit on most screens; fitHomeToWindow hides the rows that don't.
+    .slice(0, 8);
 
   const [worldSettled, serverSettled, modrinthSettled, curseforgeSettled] = await Promise.all([
     Promise.allSettled(
@@ -604,15 +605,14 @@ export async function renderHomeView(force = false) {
       detail.className = "homeCardSub";
       detail.textContent =
         item.kind === "world"
-          ? `Singleplayer world • ${formatRelativeTimestamp(Number(item.world?.lastPlayedAt || 0))}`
-          : `${item.server?.address || "Unknown address"} • ${formatRelativeTimestamp(
-              Number(item.server?.updatedAt || item.server?.createdAt || 0)
-            )}`;
+          ? `Singleplayer · ${formatRelativeTimestamp(Number(item.world?.lastPlayedAt || 0))}`
+          : `Server · ${formatRelativeTimestamp(Number(item.server?.updatedAt || item.server?.createdAt || 0))}`;
       const context = document.createElement("div");
       context.className = "homeCardSub";
-      context.textContent = `From ${item.instance?.name || "Instance"} • ${humanizeLoader(
-        getInstanceDisplayLoader(item.instance)
-      )} ${item.instance?.mcVersion || "unknown"}`;
+      const instanceName = item.instance?.name || "Instance";
+      context.textContent =
+        item.kind === "world" ? instanceName : `${item.server?.address || "Unknown address"} · ${instanceName}`;
+      context.title = context.textContent;
       meta.append(strong, detail, context);
 
       const action = document.createElement("button");
@@ -623,6 +623,8 @@ export async function renderHomeView(force = false) {
         getInstanceLaunchVisualState(String(item.instance?.id || ""), homeRunningSnapshot),
         item.kind === "server" ? "Join" : "Play"
       );
+      // Narrow tiles show only the icon, so keep the label as a tooltip.
+      action.title = action.textContent?.trim() || "";
       action.onclick = (ev) => {
         ev.stopPropagation();
         void guarded(async () => {
@@ -646,7 +648,7 @@ export async function renderHomeView(force = false) {
   activitySection.body.appendChild(activityList);
   grid.appendChild(activitySection.section);
 
-  const syncedWorldsSection = createHomeSection("Synced worlds", "Worlds you picked for cloud sync across devices.", {
+  const syncedWorldsSection = createHomeSection("Synced worlds", "", {
     label: "Cloud sync",
     onClick: () => {
       void guarded(async () => {
@@ -731,7 +733,7 @@ export async function renderHomeView(force = false) {
   syncedWorldsSection.body.appendChild(syncedWorldsList);
   grid.appendChild(syncedWorldsSection.section);
 
-  const discoverSection = createHomeSection("Discover modpacks", "From Modrinth and CurseForge.", {
+  const discoverSection = createHomeSection("Discover modpacks", "", {
     label: "Browse imports",
     onClick: () => {
       void guarded(async () => openCreateInstanceModal("modrinth", "details"));
@@ -761,22 +763,83 @@ export async function renderHomeView(force = false) {
 
       const packTitle = document.createElement("strong");
       packTitle.textContent = pack.title;
-      const packDesc = document.createElement("div");
-      packDesc.className = "homeCardSub homeDiscoverDesc";
-      packDesc.textContent = pack.description || "No description.";
       const packMeta = document.createElement("div");
       packMeta.className = "homeCardSub";
-      packMeta.textContent = `MC ${pack.mcVersion || "unknown"} • ${humanizeLoader(pack.loader || "vanilla")} • ${
-        pack.source === "modrinth" ? "Modrinth" : "CurseForge"
-      }`;
-      const action = document.createElement("div");
-      action.className = "homeDiscoverAction";
-      action.textContent = "Set up pack";
+      packMeta.textContent = `${pack.source === "modrinth" ? "Modrinth" : "CurseForge"} · ${humanizeLoader(
+        pack.loader || "vanilla"
+      )} · ${pack.mcVersion || "unknown"}`;
+      card.title = pack.description ? `${pack.title}: ${pack.description}` : pack.title;
 
-      card.append(art, packTitle, packDesc, packMeta, action);
+      card.append(art, packTitle, packMeta);
       discoverGrid.appendChild(card);
     }
   }
   discoverSection.body.appendChild(discoverGrid);
   grid.appendChild(discoverSection.section);
+  fitHomeToWindow(homePanelRoot);
+}
+
+let homeFitObserver: ResizeObserver | null = null;
+
+// Home is the quick actions page, so it should fit the window without scrolling. Tile strips keep one
+// row, Recently played shows as many rows as fit under the featured card, and when even the featured
+// card doesn't fit, the empty Synced worlds hint goes first, then Discover, then Synced worlds.
+// A large manual interface scale can still overflow; the view scrolls then.
+function fitHomeToWindow(root: HTMLElement) {
+  homeFitObserver?.disconnect();
+  const sections = Array.from(root.querySelectorAll<HTMLElement>(".homeSection"));
+  const byTitle = (re: RegExp) =>
+    sections.find((section) => re.test(section.querySelector(".homeSectionTitle")?.textContent || ""));
+  const recent = byTitle(/^Recently played$/);
+  const synced = byTitle(/^Synced worlds$/);
+  const discover = byTitle(/^Discover modpacks$/);
+  const recentBody = recent?.querySelector<HTMLElement>(".homeSectionBody") || null;
+  const recentList = recent?.querySelector<HTMLElement>(".homeInstanceList") || null;
+  const strips = Array.from(root.querySelectorAll<HTMLElement>(".homeRecentList, .homeDiscoverGrid"));
+
+  const fit = () => {
+    if (!root.isConnected || !root.offsetParent) return;
+    root.querySelectorAll<HTMLElement>("[data-home-fit]").forEach((el) => {
+      el.hidden = false;
+      delete el.dataset.homeFit;
+    });
+    const hide = (el: HTMLElement) => {
+      el.hidden = true;
+      el.dataset.homeFit = "1";
+    };
+    for (const strip of strips) {
+      const items = Array.from(strip.children) as HTMLElement[];
+      const firstTop = items[0]?.offsetTop ?? 0;
+      for (const item of items) if (item.offsetTop > firstTop + 2) hide(item);
+    }
+    const featuredFits = () => {
+      const featured = recentList?.firstElementChild;
+      if (!recentBody || !featured) return true;
+      return featured.getBoundingClientRect().bottom <= recentBody.getBoundingClientRect().bottom + 1;
+    };
+    const syncedIsEmpty = !!synced?.querySelector(".homeEmpty");
+    for (const section of [syncedIsEmpty ? synced : undefined, discover, synced]) {
+      if (featuredFits()) break;
+      if (section && !section.hidden) hide(section);
+    }
+    if (recentBody && recentList) {
+      const bottom = recentBody.getBoundingClientRect().bottom + 1;
+      let cut = false;
+      Array.from(recentList.children).forEach((row, index) => {
+        if (index === 0) return;
+        if (cut || row.getBoundingClientRect().bottom > bottom) {
+          cut = true;
+          hide(row as HTMLElement);
+        }
+      });
+    }
+  };
+
+  let frame = 0;
+  homeFitObserver = new ResizeObserver(() => {
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(fit);
+  });
+  homeFitObserver.observe(root);
+  fit();
 }
