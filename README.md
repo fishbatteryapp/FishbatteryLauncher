@@ -1,6 +1,14 @@
+<p align="center"><a href="https://fishbattery.app"><img src="src-tauri/icons/128x128.png" width="96" alt="Fishbattery Launcher"></a></p>
+
 # Fishbattery Launcher
 
-Fishbattery Launcher is a Tauri-based Minecraft launcher focused on performance presets, modpack install flows, and Fishbattery account/cloud features.
+**Official website and downloads: [fishbattery.app](https://fishbattery.app)**
+
+Fishbattery Launcher is a free, open-source launcher for modded Minecraft. Import from Prism, Modrinth App or CurseForge, install modpacks and sync your worlds across PCs.
+
+[Download](https://fishbattery.app/download) · [Docs](https://fishbattery.app/docs) · [Release notes](https://fishbattery.app/blog) · [Discord](https://discord.gg/yT5zRsRXsf)
+
+This repository holds the launcher's source code (Tauri, Rust and TypeScript).
 
 Current app version: `0.8.1`.
 
