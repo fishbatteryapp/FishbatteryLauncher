@@ -3179,8 +3179,18 @@ async fn launch_in_scope(
                 .unwrap_or("fabric")
                 .trim()
                 .to_ascii_lowercase();
+            // Offline or GitHub down: a jar already there for exactly this version still works.
+            // Bridge jars for other versions go, since Fabric refuses to start with them.
+            let mods_dir = runtime_ops::instance_mods_dir(&app, &safe_instance_id);
+            let local = match (mods_dir.as_ref(), mc_version_opt.as_deref()) {
+                (Some(dir), Some(mc)) => runtime_ops::local_bridge_jar(dir, mc, &loader),
+                _ => None,
+            };
+            if let Some(dir) = mods_dir.as_ref() {
+                runtime_ops::remove_bridge_jars(dir, local.as_deref());
+            }
             // Bridge is only required for modern Fabric launches.
-            if supported && loader == "fabric" {
+            if supported && loader == "fabric" && local.is_none() {
                 let _ = emit_launch_log(
                     &window,
                     format!("[launcher] Bridge sync failed (required): {err}"),

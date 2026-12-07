@@ -6818,36 +6818,15 @@ pub async fn mods_sync_bridge(
         .trim()
         .to_ascii_lowercase();
 
+    let mods_dir = instance_dir(&app, &safe_id)?.join("mods");
     if loader != "fabric" && loader != "quilt" {
+        // A bridge jar left from when the instance used Fabric would stop Forge or NeoForge.
+        remove_bridge_jars(&mods_dir, None);
         return Ok(json!({
           "installed": false,
           "assetName": Value::Null,
           "skipped": true,
           "reason": format!("unsupported loader {loader}")
-        }));
-    }
-
-    let supported = {
-        let mut parts = mc.split('.');
-        let major = parts
-            .next()
-            .and_then(|x| x.parse::<u32>().ok())
-            .unwrap_or(0);
-        let minor = parts
-            .next()
-            .and_then(|x| x.parse::<u32>().ok())
-            .unwrap_or(0);
-        // Bridge release channel targets modern Fabric/Quilt builds: 1.20 through 1.21.x, and
-        // the unobfuscated 26.x versions. On 26.x a missing jar never blocks the launch (see
-        // lifecycle::bridge_supported_mc_version).
-        (major == 1 && (20..=21).contains(&minor)) || major >= 26
-    };
-    if !supported {
-        return Ok(json!({
-          "installed": false,
-          "assetName": Value::Null,
-          "skipped": true,
-          "reason": format!("unsupported mcVersion {mc}")
         }));
     }
 
@@ -6895,11 +6874,17 @@ pub async fn mods_sync_bridge(
         .collect();
     // Only the jar built for exactly this Minecraft version and loader: a jar for another
     // version can crash the game (Fabric refuses mods for the wrong Minecraft version).
-    let desired = pick_bridge_asset(&names, &mc, loader_hint)
-        .map(|i| &assets[i])
-        .ok_or_else(|| {
-            format!("mods:syncBridge: no Cape Bridge jar for Minecraft {mc} ({loader_hint}) in the latest release")
-        })?;
+    let Some(desired) = pick_bridge_asset(&names, &mc, loader_hint).map(|i| &assets[i]) else {
+        // No build for this version: run without the bridge rather than with one for another
+        // version, which Fabric refuses to start with.
+        remove_bridge_jars(&mods_dir, None);
+        return Ok(json!({
+          "installed": false,
+          "assetName": Value::Null,
+          "skipped": true,
+          "reason": format!("no Cape Bridge build for Minecraft {mc} ({loader_hint})")
+        }));
+    };
 
     let asset_name = desired
         .get("name")
@@ -6917,12 +6902,12 @@ pub async fn mods_sync_bridge(
         .unwrap_or(if tag.is_empty() { "latest" } else { &tag })
         .to_string();
 
-    let mods_dir = instance_dir(&app, &safe_id)?.join("mods");
     fs::create_dir_all(&mods_dir).map_err(into_error)?;
     let out_path = mods_dir.join(&asset_name);
     if out_path.exists() {
         if let Ok(meta) = fs::metadata(&out_path) {
             if meta.is_file() && meta.len() > 0 {
+                remove_bridge_jars(&mods_dir, Some(&asset_name));
                 return Ok(json!({
                   "installed": false,
                   "assetName": asset_name,
@@ -6933,21 +6918,7 @@ pub async fn mods_sync_bridge(
         }
     }
 
-    for entry in fs::read_dir(&mods_dir).map_err(into_error)? {
-        let entry = entry.map_err(into_error)?;
-        let p = entry.path();
-        if !p.is_file() {
-            continue;
-        }
-        let name = entry.file_name().to_string_lossy().to_string();
-        let lower = name.to_ascii_lowercase();
-        let is_bridge = lower.contains("cape-bridge")
-            || (lower.contains("fishbattery") && lower.contains("bridge"));
-        if !is_bridge || name == asset_name {
-            continue;
-        }
-        let _ = fs::remove_file(p);
-    }
+    remove_bridge_jars(&mods_dir, Some(&asset_name));
 
     let tmp_path = out_path.with_extension("jar.partial");
     let mut download_req = client
@@ -11030,6 +11001,40 @@ mod external_profile_tests {
 
 /// Index of the Cape Bridge jar built for exactly `mc` and `loader`
 /// (`fishbattery-cape-bridge-<modver>-<mc>-<loader>.jar`). "1.21" must not match the 1.21.1 jar.
+fn is_bridge_jar_name(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    (lower.ends_with(".jar") || lower.ends_with(".jar.disabled"))
+        && (lower.contains("cape-bridge") || (lower.contains("fishbattery") && lower.contains("bridge")))
+}
+
+pub(crate) fn instance_mods_dir(app: &tauri::AppHandle, instance_id: &str) -> Option<PathBuf> {
+    instance_dir(app, instance_id).ok().map(|d| d.join("mods"))
+}
+
+/// Removes every Cape Bridge jar from a mods folder except `keep`.
+pub(crate) fn remove_bridge_jars(mods_dir: &Path, keep: Option<&str>) {
+    let Ok(entries) = fs::read_dir(mods_dir) else { return };
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().to_string();
+        if Some(name.as_str()) == keep || !is_bridge_jar_name(&name) || !entry.path().is_file() {
+            continue;
+        }
+        let _ = fs::remove_file(entry.path());
+    }
+}
+
+/// The Cape Bridge jar already in the mods folder for exactly this version and loader.
+pub(crate) fn local_bridge_jar(mods_dir: &Path, mc: &str, loader: &str) -> Option<String> {
+    let entries = fs::read_dir(mods_dir).ok()?;
+    let names: Vec<String> = entries
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().to_string())
+        .filter(|n| is_bridge_jar_name(n) && n.to_ascii_lowercase().ends_with(".jar"))
+        .collect();
+    let refs: Vec<&str> = names.iter().map(String::as_str).collect();
+    pick_bridge_asset(&refs, mc, loader).map(|i| names[i].clone())
+}
+
 fn pick_bridge_asset(names: &[&str], mc: &str, loader: &str) -> Option<usize> {
     let suffix = format!("-{}-{}.jar", mc.to_ascii_lowercase(), loader.to_ascii_lowercase());
     names
@@ -11056,6 +11061,32 @@ mod bridge_asset_tests {
         assert_eq!(pick_bridge_asset(&ASSETS, "1.21.1", "fabric"), Some(1));
         assert_eq!(pick_bridge_asset(&ASSETS, "1.21.11", "fabric"), Some(2));
         assert_eq!(pick_bridge_asset(&ASSETS, "1.21.11", "quilt"), Some(3));
+    }
+
+    #[test]
+    fn stale_bridge_jars_are_removed() {
+        let dir = std::env::temp_dir().join(format!("fb-bridge-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        for name in [
+            "fishbattery-cape-bridge-1.5.0-26.3-fabric.jar",
+            "fishbattery-cape-bridge-1.5.0-1.21.1-fabric.jar",
+            "sodium-fabric-0.6.0.jar",
+        ] {
+            std::fs::write(dir.join(name), b"x").unwrap();
+        }
+        assert_eq!(
+            super::local_bridge_jar(&dir, "1.21.1", "fabric").as_deref(),
+            Some("fishbattery-cape-bridge-1.5.0-1.21.1-fabric.jar")
+        );
+        assert_eq!(super::local_bridge_jar(&dir, "26.2", "fabric"), None);
+        super::remove_bridge_jars(&dir, Some("fishbattery-cape-bridge-1.5.0-1.21.1-fabric.jar"));
+        assert!(!dir.join("fishbattery-cape-bridge-1.5.0-26.3-fabric.jar").exists());
+        assert!(dir.join("fishbattery-cape-bridge-1.5.0-1.21.1-fabric.jar").exists());
+        assert!(dir.join("sodium-fabric-0.6.0.jar").exists());
+        super::remove_bridge_jars(&dir, None);
+        assert!(!dir.join("fishbattery-cape-bridge-1.5.0-1.21.1-fabric.jar").exists());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
