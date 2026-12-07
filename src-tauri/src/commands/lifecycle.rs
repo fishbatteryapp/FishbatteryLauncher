@@ -3808,7 +3808,7 @@ async fn launch_in_scope(
             .unwrap_or("fabric")
             .trim()
             .to_ascii_lowercase();
-        if loader == "fabric" || loader == "quilt" {
+        if matches!(loader.as_str(), "fabric" | "quilt" | "neoforge" | "forge") {
             let data_dir = app_data_root(&app)?.join("data");
             let path = crate::fps::recorder_out_path(&data_dir, &safe_instance_id, now_ms());
             if let Some(parent) = path.parent() {

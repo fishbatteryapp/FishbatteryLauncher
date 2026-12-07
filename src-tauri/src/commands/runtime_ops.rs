@@ -6819,8 +6819,8 @@ pub async fn mods_sync_bridge(
         .to_ascii_lowercase();
 
     let mods_dir = instance_dir(&app, &safe_id)?.join("mods");
-    if loader != "fabric" && loader != "quilt" {
-        // A bridge jar left from when the instance used Fabric would stop Forge or NeoForge.
+    if !matches!(loader.as_str(), "fabric" | "quilt" | "neoforge" | "forge") {
+        // Vanilla can't load mods; don't leave a bridge jar behind from another loader.
         remove_bridge_jars(&mods_dir, None);
         return Ok(json!({
           "installed": false,
@@ -6867,7 +6867,7 @@ pub async fn mods_sync_bridge(
         .get("assets")
         .and_then(|v| v.as_array())
         .ok_or_else(|| "mods:syncBridge: malformed GitHub release payload".to_string())?;
-    let loader_hint = if loader == "quilt" { "quilt" } else { "fabric" };
+    let loader_hint = loader.as_str();
     let names: Vec<&str> = assets
         .iter()
         .map(|a| a.get("name").and_then(|v| v.as_str()).unwrap_or(""))
@@ -11046,13 +11046,15 @@ fn pick_bridge_asset(names: &[&str], mc: &str, loader: &str) -> Option<usize> {
 mod bridge_asset_tests {
     use super::pick_bridge_asset;
 
-    const ASSETS: [&str; 6] = [
+    const ASSETS: [&str; 8] = [
         "fishbattery-cape-bridge-1.4.0-1.21-fabric.jar",
         "fishbattery-cape-bridge-1.4.0-1.21.1-fabric.jar",
         "fishbattery-cape-bridge-1.4.0-1.21.11-fabric.jar",
         "fishbattery-cape-bridge-1.4.0-1.21.11-quilt.jar",
         "fishbattery-cape-bridge-1.4.0-1.16.2-fabric.jar",
         "fishbattery-cape-bridge-1.4.0-sources.jar",
+        "fishbattery-cape-bridge-1.4.0-1.21.1-neoforge.jar",
+        "fishbattery-cape-bridge-1.4.0-1.20.1-forge.jar",
     ];
 
     #[test]
@@ -11061,6 +11063,9 @@ mod bridge_asset_tests {
         assert_eq!(pick_bridge_asset(&ASSETS, "1.21.1", "fabric"), Some(1));
         assert_eq!(pick_bridge_asset(&ASSETS, "1.21.11", "fabric"), Some(2));
         assert_eq!(pick_bridge_asset(&ASSETS, "1.21.11", "quilt"), Some(3));
+        assert_eq!(pick_bridge_asset(&ASSETS, "1.21.1", "neoforge"), Some(6));
+        assert_eq!(pick_bridge_asset(&ASSETS, "1.20.1", "forge"), Some(7));
+        assert_eq!(pick_bridge_asset(&ASSETS, "1.21.1", "forge"), None);
     }
 
     #[test]
