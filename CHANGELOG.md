@@ -12,8 +12,11 @@
 - Your Fishbattery cape shows on the character preview again. The preview pointed at a file the launcher window isn't allowed to load.
 - Your Fishbattery cape shows in-game when it was chosen on another device or on the website: the launcher now downloads it before launching instead of starting without it. The launch log says why when there's no cape.
 - Capes show in-game on Minecraft 1.20 and 1.20.1 (with Cape Bridge 1.6.0).
+- Modpacks that use an older Fabric or Quilt loader, like Fabulously Optimized, no longer refuse to start because of the Cape Bridge (with Cape Bridge 1.6.0).
+- A Cape Bridge jar for another Minecraft version or loader is removed before launch, so changing an instance's version or loader can't leave one behind that stops the game. Without a connection, the jar already installed for the instance's version is used.
 
 ### Changed
+- Fishbattery capes work on every Fabric and Quilt version from Minecraft 1.16 up (before: 1.20 and newer), with Cape Bridge 1.6.0. Versions without a Cape Bridge build launch without it.
 - The first-start screen is now "Before you play" and asks about FPS sharing and advertising cookies, both off until you turn them on. Players who already answered the cookie question see it once for FPS sharing.
 
 ## v0.8.2-beta.1 - 2026-12-07
