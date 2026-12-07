@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## v0.8.2-beta.1 - 2026-12-07
+
+Beta release. Install it from the GitHub release page, or update from v0.8.1 on the **Beta** update channel.
 
 ### Changed
 - Home fits the window without scrolling, at any window size. Recently played shows as many instances as fit, and the other sections keep to one row.
