@@ -19,7 +19,7 @@ Beta release. Install it from the GitHub release page, or update from v0.8.1 or 
 
 ### Changed
 - Fishbattery capes work on every Fabric and Quilt version from Minecraft 1.16 up (before: 1.20 and newer), with Cape Bridge 1.6.0. Versions without a Cape Bridge build launch without it.
-- Fishbattery capes and FPS recording work in NeoForge (Minecraft 1.20.5 and newer) and Forge (1.17.1 to 1.20.1) instances too, with Cape Bridge 1.6.0.
+- Fishbattery capes and FPS recording work in NeoForge (Minecraft 1.20.6 and newer) and Forge (1.17.1 to 1.20.1) instances too, with Cape Bridge 1.6.0.
 - The first-start screen is now "Before you play" and asks about FPS sharing and advertising cookies, both off until you turn them on. Players who already answered the cookie question see it once for FPS sharing.
 
 ## v0.8.2-beta.1 - 2026-12-07
