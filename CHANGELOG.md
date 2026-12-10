@@ -1,9 +1,11 @@
 # Changelog
 
-## Unreleased
+## v0.8.2-beta.2 - 2026-12-09
+
+Beta release. Install it from the GitHub release page, or update from v0.8.1 or v0.8.2-beta.1 on the **Beta** update channel. Capes on more versions, FPS recording and the 1.20.1 cape fix need Cape Bridge 1.6.0, which the launcher installs on its own once it is released.
 
 ### Added
-- Performance tab for each instance: your average FPS, 1% low and peak memory from every session, recorded while you play (game window in front, no menu open, not away). Fabric and Quilt, Minecraft 1.20 and newer, with Cape Bridge 1.6.0.
+- Performance tab for each instance: your average FPS, 1% low and peak memory from every session, recorded while you play (game window in front, no menu open, not away). Works in every instance that gets the Cape Bridge (see below), with Cape Bridge 1.6.0.
 - Test this PC (Settings → General): plays the same one-minute scene in Minecraft 1.21.1 on every PC and gives a PC score.
 - FPS estimates in the Modrinth and CurseForge modpack browsers: "About 70–95 FPS on your PC · from 18 players", from players who share their FPS. Needs a PC test.
 - Share FPS from modpacks: off until you turn it on. Sends a modpack's average FPS with your graphics card, PC score and video settings; no account, IP address or world names are stored.
@@ -17,7 +19,7 @@
 
 ### Changed
 - Fishbattery capes work on every Fabric and Quilt version from Minecraft 1.16 up (before: 1.20 and newer), with Cape Bridge 1.6.0. Versions without a Cape Bridge build launch without it.
-- Fishbattery capes and FPS recording work in NeoForge (Minecraft 1.20.5 and newer) and Forge (1.17.1 to 1.20.1) instances too, once the Cape Bridge has NeoForge and Forge builds.
+- Fishbattery capes and FPS recording work in NeoForge (Minecraft 1.20.6 and newer) and Forge (1.17.1 to 1.20.1) instances too, with Cape Bridge 1.6.0.
 - The first-start screen is now "Before you play" and asks about FPS sharing and advertising cookies, both off until you turn them on. Players who already answered the cookie question see it once for FPS sharing.
 
 ## v0.8.2-beta.1 - 2026-12-07
